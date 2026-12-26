@@ -89,6 +89,16 @@ export class BoardHost {
         return this.board.uartTx(done, pin, baud, byte);
     }
 
+    /** The registers that outlive a reset; `keep` are those of the board before it. */
+    scratch(keep) {
+        return [0, 1].map((which) => {
+            const at = this.module._sim_scratch(which) >> 2;
+            const words = this.module.HEAPU32.subarray(at, at + 8);
+            if (keep) words.set(keep[which]);
+            return words.slice();
+        });
+    }
+
     /** The GPIOs wired to `pin`, as a mask. */
     netOf(pin) {
         return this.board.netOf(pin);

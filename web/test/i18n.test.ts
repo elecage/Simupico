@@ -75,8 +75,9 @@ export function scan(file: string): { untranslated: Found[]; keys: Found[] } {
 const FILES = sources(join(web, "src"));
 const scanned = FILES.map(scan);
 
+// (`{n#time/times}` is only the word: the number needs a `{n}` of its own.)
 const placeholders = (s: string) =>
-  [...s.replace(/^[\w-]+::/, "").matchAll(/\{(\w+)(?:[|#][^{}]*)?\}/g)].map((m) => m[1]).filter((v, i, a) => a.indexOf(v) === i).sort();
+  [...s.replace(/^[\w-]+::/, "").matchAll(/\{(\w+)(?:\|[^{}]*)?\}/g)].map((m) => m[1]).filter((v, i, a) => a.indexOf(v) === i).sort();
 
 test("i18n: no Korean interface text outside t()", () => {
   const all = scanned.flatMap((s) => s.untranslated);

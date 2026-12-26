@@ -30,7 +30,7 @@
   라이선스 때문에 cyw43-driver의 소스를 받거나 옮기지 않는다.
 - 블루투스는 직접 만든 스택 `port/ble.c`와 휴대폰 앱 `host/net/ble.mjs`이고 시험은 `tests/ble.test.mjs`다.
   라이선스 때문에 BTstack의 소스를 받거나 옮기지 않는다.
-- 실습은 `web/src/lessons/lessons.ts`에 넣고, `web/test/lessons.test.ts`에 정답과 흔한 오답을 함께 적는다. 교재의 연습 문제는 옮기지 않는다.
+- 실습은 `web/src/lessons/basics.ts`(4~10장)나 `devices.ts`(11~22장)에 넣고, `web/test/`의 `lessons.test.ts`나 `devices.test.ts`에 정답과 흔한 오답을 함께 적는다. 교재의 연습 문제는 옮기지 않는다.
 - 문서는 한국어, 코드 주석과 커밋 메시지는 영어로 쓴다.
 - `book/`은 교재 저장소의 예제 코드와 `lib`이다(저자 허락, MIT. 글꼴은 OFL). 직접 고치지 말고 `scripts/import-book.mjs`로 다시 가져온다.
   교재의 원고와 저장소는 비공개다. 원고, 설명서, 도면은 옮기지 않는다.

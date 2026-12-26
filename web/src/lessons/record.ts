@@ -22,25 +22,32 @@ export class Rec {
     /** The student's program. */
     readonly source = "",
   ) {
-    const all = raw.out.map(([, s]) => s).join("");
-    // What comes after the end is the prompt's.
-    const end = all.search(/(^|\n)MicroPython v[\d.]+ on /);
-    this.out = end < 0 ? all : all.slice(0, end);
-    let left = this.out.length;
     let line = "";
+    let start = 0;
+    let prompt = false;
+    const end = (at: number) => {
+      // What comes after the program is the prompt's, until the board starts again.
+      if (/^MicroPython v[\d.]+ on /.test(line)) prompt = true;
+      if (!prompt) this.lines.push({ at, text: line.trimEnd() });
+      line = "";
+    };
     for (const [at, s] of raw.out) {
-      for (const c of s.slice(0, Math.max(0, left))) {
-        if (c === "\n") {
-          this.lines.push({ at, text: line.trimEnd() });
-          line = "";
-        } else line += c;
+      if (at >= raw.starts[start + 1]) {
+        if (line.trim()) end(at);
+        line = "";
+        prompt = false;
+        start++;
       }
-      left -= s.length;
+      for (const c of s) {
+        if (c === "\n") end(at);
+        else line += c;
+      }
     }
-    if (line.trim()) this.lines.push({ at: raw.out.at(-1)![0], text: line.trimEnd() });
+    if (line.trim()) end(raw.out.at(-1)![0]);
+    this.out = this.lines.map((l) => l.text).join("\n");
     const trace = this.out.lastIndexOf("Traceback");
     this.error = trace < 0 ? null : (this.lines.filter((l) => /^\w*(Error|Exception|Interrupt)\b/.test(l.text)).at(-1)?.text ?? "Traceback");
-    this.length = (Object.values(raw.lit)[0] ?? Object.values(raw.tone)[0] ?? []).length * raw.step;
+    this.length = Math.max(0, ...[raw.lit, raw.tone, raw.turn].flatMap((of) => Object.values(of).map((v) => v.length))) * raw.step;
   }
 
   #cut(values: number[] = [], from: number, to: number) {
@@ -48,7 +55,7 @@ export class Rec {
   }
 
   has(id: string) {
-    return id in this.raw.lit;
+    return this.raw.parts.includes(id);
   }
   /** Mean brightness from `from` to `to` (ms). */
   level(id: string, from: number, to: number): number {
@@ -86,12 +93,65 @@ export class Rec {
       return out;
     });
   }
+  /** Part of the time a buzzer sounded. */
+  sounding(id: string, from: number, to: number): number {
+    return mean(this.#cut(this.raw.tone[id], from, to).map((hz) => Number(hz > 0)));
+  }
+  /** How often a buzzer began to sound. */
+  beeps(id: string, from: number, to: number): number {
+    return this.#cut(this.raw.tone[id], from, to).filter((hz, i, v) => hz > 0 && !(v[i - 1] > 0)).length;
+  }
+  /** Angle at each step (degrees); it goes on past a full turn. */
+  angles(id: string): number[] {
+    let whole = 0;
+    let was: number | undefined;
+    return (this.raw.turn[id] ?? []).map((a) => {
+      if (was !== undefined) whole -= 360 * Math.round((a - was) / 360);
+      was = a;
+      return a + whole;
+    });
+  }
+  angle(id: string, ms: number): number {
+    return this.angles(id)[Math.round(ms / this.raw.step)] ?? NaN;
+  }
+  /** The pictures of a display, each with the time it appeared. */
+  pictures(id: string): { at: number; picture: Picture }[] {
+    return (this.raw.screen[id] ?? []).map(([at, data]) => ({ at, picture: new Picture(data) }));
+  }
+  picture(id: string, ms: number): Picture | null {
+    const data = this.raw.screen[id]?.filter(([at]) => at <= ms).at(-1)?.[1];
+    return data ? new Picture(data) : null;
+  }
+  /** NeoPixel colours at a time, each [red, green, blue]. */
+  colors(id: string, ms: number): number[][] {
+    const leds = this.raw.pixels[id]?.filter(([at]) => at <= ms).at(-1)?.[1] ?? [];
+    return leds.map((c) => [c >> 16, (c >> 8) & 255, c & 255]);
+  }
   /** Numbers printed, one per line that has any: the last of the line. */
   numbers(from = 0, to = Infinity): number[] {
     return this.lines
       .filter((l) => l.at >= from && l.at < to)
       .flatMap((l) => /-?\d+(?:\.\d+)?(?!.*\d)/.exec(l.text)?.[0] ?? [])
       .map(Number);
+  }
+}
+
+/** A 128 × 64 picture. */
+export class Picture {
+  #bytes: string;
+  constructor(data: string) {
+    this.#bytes = atob(data);
+  }
+  lit(x: number, y: number): boolean {
+    return ((this.#bytes.charCodeAt(y * 16 + (x >> 3)) >> (7 - (x & 7))) & 1) === 1;
+  }
+  /** How many rows of a band are lit in each column. */
+  columns(top = 0, bottom = 64): number[] {
+    return Array.from({ length: 128 }, (_, x) => {
+      let n = 0;
+      for (let y = top; y < bottom; y++) n += Number(this.lit(x, y));
+      return n;
+    });
   }
 }
 

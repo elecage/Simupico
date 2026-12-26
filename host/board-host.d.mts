@@ -13,6 +13,7 @@ export class BoardHost {
     led: boolean;
     reach(now: number): void;
     poke(): void;
+    scratch(keep?: Uint32Array[]): Uint32Array[];
     onLed(now: number, on: boolean): void;
     onUart(now: number, id: number, byte: number): void;
     stdout(bytes: Uint8Array): void;

@@ -1,39 +1,7 @@
 // Every exercise: the program it starts with fails, a right answer passes, and
 // the mistakes a student is likely to make are told by the check they belong to.
-import { test } from "node:test";
-import assert from "node:assert/strict";
-import { judge } from "../../host/judge.mjs";
-import { Lab } from "../../host/net/lab.mjs";
-import { Board, createSimupico } from "../../tests/headless.mjs";
-import { load } from "./load.ts";
-
-const { LESSONS, grade, Rec, circuit, CIRCUITS, toCircuit, busCatalog, boardSignals, PART_BY_KIND, chapterOf, wired } = await load(`
-export { LESSONS, grade, chapterOf } from "/src/lessons/lessons.ts";
-export { Rec } from "/src/lessons/record.ts";
-export { circuit, CIRCUITS } from "/src/book/circuits.ts";
-export { wired } from "/src/book/files.ts";
-export { toCircuit } from "/src/editor/model.ts";
-export { busCatalog, boardSignals, PART_BY_KIND } from "/src/parts/index.ts";
-`);
-
-type Edit = (c: { parts: { id: string; props: Record<string, string | number> }[] }) => void;
-
-/** Labels of the checks that fail, with what they say. */
-async function failed(id: string, code: string, edit: Edit = () => {}): Promise<string[]> {
-  const lesson = LESSONS.find((l: { id: string }) => l.id === id);
-  const c = toCircuit(circuit(lesson.circuit));
-  edit(c);
-  const recording = await judge(createSimupico, new Board(), new Lab({ wall: 1.78e9 }).net, {
-    files: [{ path: "main.py", data: new TextEncoder().encode(code) }],
-    program: "main.py",
-    circuit: JSON.stringify(c),
-    catalog: JSON.stringify(busCatalog()),
-    signals: JSON.stringify(boardSignals()),
-    seconds: lesson.seconds,
-    script: lesson.script,
-  });
-  return grade(lesson, new Rec(recording, code)).filter((r: { problem: string | null }) => r.problem).map((r: { label: string; problem: string }) => `${r.label}: ${r.problem}`);
-}
+// (Chapters 4 to 10; the later ones are in devices.test.ts.)
+import { tryAll, type Case, type Edit } from "./answers.ts";
 
 const PIN = "from machine import Pin\nimport time\n";
 const PB = `${PIN}led = Pin(15, Pin.OUT)\nbutton = Pin(17, Pin.IN, Pin.PULL_UP)\n`;
@@ -43,12 +11,6 @@ const ohms = (v: string): Edit => (c) => void (c.parts.find((p) => p.id === "r15
 const LEVELS = (list: string) => `${PWM}levels = ${list}\ni = 0\nwas = 1\nwhile True:\n    now = button.value()\n    if was and not now:\n        i = (i + 1) % len(levels)\n        led.duty_u16(levels[i])\n        time.sleep_ms(20)\n    was = now\n    time.sleep_ms(5)\n`;
 const SWEEP = (step: number, ms: number) => `${PWM}while True:\n    for d in range(0, 65536, ${step}):\n        led.duty_u16(d)\n        time.sleep_ms(${ms})\n    for d in range(65535, -1, -${step}):\n        led.duty_u16(d)\n        time.sleep_ms(${ms})\n`;
 const BELL = (tone: string) => `${PWM}def ring():\n    for f in ${tone}:\n        buzzer.freq(f)\n        buzzer.duty_u16(32768)\n        time.sleep(0.4)\n    buzzer.duty_u16(0)\nwas = 1\nwhile True:\n    now = button.value()\n    if was and not now:\n        ring()\n    was = now\n    time.sleep_ms(10)\n`;
-
-interface Case {
-  right: [string, Edit?][];
-  /** Program, what the failing check says, circuit. */
-  wrong: [string, RegExp, Edit?][];
-}
 
 const CASES: Record<string, Case> = {
   "ch04-1": {
@@ -155,24 +117,4 @@ const CASES: Record<string, Case> = {
   },
 };
 
-test("every exercise has answers here, hints and a circuit", () => {
-  assert.deepEqual(LESSONS.map((l: { id: string }) => l.id), Object.keys(CASES));
-  for (const l of LESSONS) {
-    assert.ok(l.hints.length >= 2 && l.checks.length >= 2, l.id);
-    assert.ok(CIRCUITS[l.circuit], l.id);
-    assert.ok(wired(chapterOf(l.id)), l.id);
-    const parts = circuit(l.circuit).parts;
-    const used = l.script.map((s: { press?: string; set?: string[] }) => s.press ?? s.set![0]);
-    for (const id of [...used, ...(l.leds ?? [])]) assert.ok(parts.some((p: { id: string }) => p.id === id), `${l.id}: ${id}`);
-    for (const { set } of l.script) if (set) assert.ok(set[1] in PART_BY_KIND[parts.find((p: { id: string }) => p.id === set[0]).kind].props, `${l.id}: ${set[1]}`);
-  }
-});
-
-for (const [id, { right, wrong }] of Object.entries(CASES)) {
-  test(`exercise ${id}`, async () => {
-    const lesson = LESSONS.find((l: { id: string }) => l.id === id);
-    assert.notDeepEqual(await failed(id, lesson.code), [], "passes without the student's work");
-    for (const [code, edit] of right) assert.deepEqual(await failed(id, code, edit), [], code);
-    for (const [code, says, edit] of wrong) assert.match((await failed(id, code, edit)).join("\n") || "(passes)", says, code);
-  });
-}
+tryAll(CASES);

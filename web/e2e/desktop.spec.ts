@@ -84,6 +84,14 @@ test("a reset starts main.py again", async ({ page }) => {
   await expect(output(page)).toContainText("다시 켜짐");
 });
 
+test("the backup registers outlive deep sleep", async ({ page }) => {
+  await page.goto("./");
+  await expect(runButton(page)).toBeEnabled();
+  await typeCode(page, "import machine\nmem = machine.mem_backup()\nmem[0] += 1\nprint('켜짐', mem[0])\nif mem[0] < 3: machine.deepsleep(300)\n");
+  await runButton(page).click();
+  await expect(output(page)).toContainText("켜짐 3");
+});
+
 test("finds and opens a program in the book, edits it and puts it back", async ({ page }) => {
   await page.goto("./");
   await page.getByRole("button", { name: "열기", exact: true }).click();

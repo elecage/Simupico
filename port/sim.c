@@ -1021,6 +1021,12 @@ bool aon_timer_get_time(struct timespec *ts) {
 
 sim_scratch_t sim_watchdog, sim_powman;
 
+// The scratch registers (0: watchdog, 1: POWMAN) outlive a reset and deep
+// sleep, but not a power cut: whoever starts the board again takes them along.
+uint32_t *EMSCRIPTEN_KEEPALIVE sim_scratch(int which) {
+    return which ? sim_powman.scratch : sim_watchdog.scratch;
+}
+
 void watchdog_enable(uint32_t ms, bool pause_on_debug) {
     (void)pause_on_debug;
     wdt_ms = ms;

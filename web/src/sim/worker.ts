@@ -239,7 +239,7 @@ class PageHost extends BoardHost {
         await (Number.isFinite(sleepMs) ? this.#asleep(sleepMs) : new Promise(() => {}));
       }
       // A real reset: the board starts main.py by itself.
-      if (current === this) void start([], "", cause);
+      if (current === this) void start([], "", cause, this.scratch());
     })();
   }
 
@@ -260,7 +260,7 @@ class PageHost extends BoardHost {
   }
 }
 
-async function start(files: BoardFile[], program: string, cause: number) {
+async function start(files: BoardFile[], program: string, cause: number, scratch?: Uint32Array[]) {
   board.reset();
   board.setWallClock(localTime());
   const host = new PageHost(board, files, lab.net);
@@ -275,6 +275,7 @@ async function start(files: BoardFile[], program: string, cause: number) {
   if (current !== host) return;
   host.module = module;
   if (flash) module.HEAPU8.set(flash, module._sim_flash_fs());
+  if (scratch) host.scratch(scratch);
   setState("running");
   lab.net.setWall(wall());
   lab.net.powerOn();
