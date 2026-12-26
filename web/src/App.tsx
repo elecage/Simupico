@@ -44,6 +44,8 @@ export function App() {
   const [place, setPlace] = useState<{ path: string; line: number; seq: number } | null>(null);
   /** On a phone: the circuit is being changed, not operated. */
   const [editing, setEditing] = useState(false);
+  /** While editing on a phone: taps pick pins for wires, not parts. */
+  const [wiring, setWiring] = useState(false);
   const [adding, setAdding] = useState(false);
   const [wireFrom, setWireFrom] = useState<PinRef | null>(null);
   /** Open or closed by the student; until then as the project needs it. */
@@ -171,6 +173,7 @@ export function App() {
     if (def.category === "board" && project.parts.some((p) => p.kind === kind)) return setNotice(t("보드는 하나만 놓을 수 있습니다."));
     const id = newId(kind.split("-")[0], new Set([...project.parts, ...project.wires].map((x) => x.id)));
     setProject((p) => ({ ...p, parts: [...p.parts, { id, kind, ...freeSpot(p.parts, kind, viewCenter.current), props: { ...def.props } }] }));
+    tapMode(false);
     setSelected(id);
     setReveal((r) => ({ id, seq: (r?.seq ?? 0) + 1 }));
     setAdding(false);
@@ -197,17 +200,16 @@ export function App() {
     [setProject, wireColor],
   );
 
+  const tapMode = (wires: boolean) => {
+    setWiring(wires);
+    setSelected(null);
+    setWireFrom(null);
+  };
   const onTap = (hit: Tap) => {
-    if (hit.pin && wireFrom) {
-      if (pinKey(hit.pin) !== pinKey(wireFrom)) addWire(wireFrom, hit.pin);
-      setWireFrom(null);
-    } else if (hit.pin) {
-      setSelected(null);
-      setWireFrom(hit.pin);
-    } else {
-      setWireFrom(null);
-      setSelected(hit.wire ?? hit.part);
-    }
+    // On a breadboard a hole is always near: a tap cannot mean both the hole and the part in it.
+    if (!wiring) return setSelected(hit.wire ?? hit.part);
+    if (hit.pin && wireFrom && pinKey(hit.pin) !== pinKey(wireFrom)) addWire(wireFrom, hit.pin);
+    setWireFrom(wireFrom ? null : hit.pin);
   };
 
   useEffect(() => {
@@ -355,7 +357,7 @@ export function App() {
       {!narrow && <aside className="library" aria-label={t("부품")}>{partList}<h3>{t("전선 색")}</h3>{colors}</aside>}
 
       {(!narrow || view === "circuit") && (
-        <main>
+        <main className={phoneEdit ? "editing" : undefined}>
           <Canvas
             project={project}
             netOf={netOf}
@@ -377,17 +379,23 @@ export function App() {
           />
           <div className="canvas-tools">
             {narrow && (
-              <button aria-pressed={editing} onClick={() => (setEditing(!editing), setSelected(null), setWireFrom(null))}>
-                {editing ? t("고치기 끝") : t("회로 고치기")}
+              <button aria-pressed={editing} onClick={() => (setEditing(!editing), tapMode(false))}>
+                {editing ? t("수정 끝") : t("회로 수정")}
               </button>
             )}
             {(!narrow || editing) && (
               <>
-                <button onClick={undo} disabled={!canUndo} title={t("회로 되돌리기 (Ctrl+Z)")}>{t("되돌리기")}</button>
-                <button onClick={redo} disabled={!canRedo} title={t("회로 다시 하기 (Ctrl+Y)")}>{t("다시 하기")}</button>
+                <button onClick={undo} disabled={!canUndo} title={t("회로 되돌리기 (Ctrl+Z)")} aria-label={t("되돌리기")}>{narrow ? "↶" : t("되돌리기")}</button>
+                <button onClick={redo} disabled={!canRedo} title={t("회로 다시 하기 (Ctrl+Y)")} aria-label={t("다시 하기")}>{narrow ? "↷" : t("다시 하기")}</button>
               </>
             )}
-            {phoneEdit && <button onClick={() => setAdding(true)}>{t("부품 추가")}</button>}
+            {phoneEdit && <button onClick={() => setAdding(true)} aria-label={t("부품 추가")}>+ {t("부품")}</button>}
+            {phoneEdit && (
+              <span className="tap-mode" role="group" aria-label={t("누르면")}>
+                <button aria-pressed={!wiring} onClick={() => tapMode(false)}>{t("선택")}</button>
+                <button aria-pressed={wiring} onClick={() => tapMode(true)}>{t("배선")}</button>
+              </span>
+            )}
           </div>
           {warnings.length > 0 && (
             <ul className="warnings" role="alert">
@@ -405,7 +413,7 @@ export function App() {
               ) : selected ? (
                 inspector
               ) : (
-                <p>{t("핀을 누르면 전선을 연결하고, 부품이나 전선을 누르면 선택합니다. 선택한 부품은 끌어서 옮깁니다.")}</p>
+                <p>{wiring ? t("전선을 시작할 핀을 누르세요. 두 손가락으로 확대할 수 있습니다.") : t("부품이나 전선을 누르면 선택합니다. 선택한 부품은 끌어서 옮깁니다. 전선은 '배선'을 누르고 연결합니다.")}</p>
               )}
             </div>
           )}

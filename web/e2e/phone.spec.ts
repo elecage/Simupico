@@ -35,7 +35,8 @@ test("a failed line is one tap away", async ({ page }) => {
 test("wires two pins by tapping, and takes the wire out", async ({ page }) => {
   await page.goto("./");
   await expect(runButton(page)).toBeEnabled();
-  await page.getByRole("button", { name: "회로 고치기" }).tap();
+  await page.getByRole("button", { name: "회로 수정" }).tap();
+  await page.getByRole("button", { name: "배선", exact: true }).tap();
   const tapPin = async (part: string, pin: string) => {
     const box = (await page.locator(`[data-pins="${part}"] [data-pin="${pin}"]`).boundingBox())!;
     await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
@@ -55,6 +56,25 @@ test("wires two pins by tapping, and takes the wire out", async ({ page }) => {
   await expect(page.getByTestId("sheet")).toContainText("led1");
   await page.getByTestId("sheet").getByRole("button", { name: "삭제" }).tap();
   await expect(page.locator('[data-id="led1"]')).toHaveCount(0);
+});
+
+test("a tap on a part in the breadboard selects it and draws no wire", async ({ page }) => {
+  await openProgram(page, "ch05_blink");
+  await page.getByRole("button", { name: "회로 수정" }).tap();
+  const wires = await page.locator("[data-wire]").count();
+  // (The first tap zooms in.) Neither the sheet nor the tools may cover a part that is in view.
+  const canvas = (await page.locator("svg.canvas").boundingBox())!;
+  for (const id of ["led15", "r15", "led15"]) {
+    const box = (await page.locator(`[data-id="${id}"]`).boundingBox())!;
+    const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
+    expect(y).toBeGreaterThan(canvas.y);
+    expect(y).toBeLessThan(canvas.y + canvas.height);
+    await page.touchscreen.tap(x, y);
+    await expect(page.getByTestId("sheet")).toContainText(id);
+    await page.waitForTimeout(400);
+  }
+  await expect(page.locator("[data-wire]")).toHaveCount(wires);
+  await expect(page.getByTestId("sheet")).not.toContainText("전선을 뺍니다");
 });
 
 test("an exercise has its own tab", async ({ page }) => {

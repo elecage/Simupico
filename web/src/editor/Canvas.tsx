@@ -129,6 +129,9 @@ const TAP_MS = 150;
 /** Editing by finger: how far (px) from the finger a pin or wire is meant … */
 const TAP_PIN = 26;
 const TAP_WIRE = 16;
+/** … a wire that crosses the part under the finger, and a part beside it (an LED is thinner than a finger). */
+const TAP_CROSSING = 6;
+const TAP_PART = 14;
 /** … the zoom a tap goes to first when holes are closer together than `TAP_PITCH` px, and the room (px) kept around the aimed pin. */
 const TAP_SCALE = 2.4;
 const TAP_PITCH = 16;
@@ -655,14 +658,17 @@ export function Canvas({
       }
     }
     // The smallest part there: a resistor before the breadboard under it.
-    const m = 6 / view.scale;
+    // One the finger is on comes before one it is only near.
+    const m = TAP_PART / view.scale;
     const size = (q: PartInstance) => PART_BY_KIND[q.kind].w * PART_BY_KIND[q.kind].h;
+    const off = (q: PartInstance) => {
+      const def = PART_BY_KIND[q.kind];
+      return def ? Math.hypot(Math.max(q.x * PITCH - p.x, 0, p.x - (q.x + def.w) * PITCH), Math.max(q.y * PITCH - p.y, 0, p.y - (q.y + def.h) * PITCH)) : Infinity;
+    };
     const [part] = project.parts
-      .filter((q) => {
-        const def = PART_BY_KIND[q.kind];
-        return def && p.x >= q.x * PITCH - m && p.x <= (q.x + def.w) * PITCH + m && p.y >= q.y * PITCH - m && p.y <= (q.y + def.h) * PITCH + m;
-      })
-      .sort((a, b) => Number(isBase(a.kind)) - Number(isBase(b.kind)) || size(a) - size(b));
+      .filter((q) => off(q) <= m)
+      .sort((a, b) => Number(isBase(a.kind)) - Number(isBase(b.kind)) || off(a) - off(b) || size(a) - size(b));
+    if (part && !isBase(part.kind) && off(part) === 0 && wireD > TAP_CROSSING / view.scale) wire = null;
     onTap?.({ pin: nearestPin(p, TAP_PIN / scale), wire, part: part?.id ?? null });
   };
 
