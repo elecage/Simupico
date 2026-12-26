@@ -18,6 +18,8 @@ const WORDS = [
   [/\bfrom\b/g, "프롬"], [/\bimport\b/g, "임포트"], [/\bmachine\b/g, "머신"],
   [/\bLED\b/g, "엘이디"], [/\bGND\b/g, "그라운드"], [/\bUSB\b/g, "유에스비"], [/Wi-Fi/g, "와이파이"], [/\bMQTT\b/g, "엠큐티티"],
   [/Pico 2 W|피코 2 W/g, "피코 투 더블유"], [/Simupico/g, "시뮤피코"], [/MicroPython/g, "마이크로파이썬"],
+  [/\btime\.sleep\(\)|\bsleep\(\)|\bsleep\b/g, "슬립"], [/\btoggle\(\)/g, "토글"], [/\bticks_ms\(\)/g, "틱스 엠에스"], [/\bticks_diff\(\)/g, "틱스 디프"], [/\bticks_add\(\)/g, "틱스 애드"],
+  [/\btime\b/g, "타임"], [/\bwhile\b/g, "와일"], [/\bTrue\b/g, "트루"], [/\bfor\b/g, "포"], [/NameError/g, "네임 에러"], [/IndexError/g, "인덱스 에러"],
   [/SyntaxError/g, "신택스 에러"], [/main\.py/g, "메인 파이"], [/>>>/g, "꺾쇠 세 개"],
   [/\b(\d{1,4})\s?Ω/g, unit("옴")], [/\b(\d{1,4})\s?V\b/g, unit("볼트")], [/\b(\d{1,4})\s?mA\b/g, unit("밀리암페어")], [/Ctrl\+C/g, "컨트롤 씨"], [/Ctrl\+Z/g, "컨트롤 제트"],
   // Tensed though the spelling does not show it: the voice would read them as written.

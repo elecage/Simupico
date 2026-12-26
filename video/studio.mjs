@@ -265,6 +265,17 @@ export class Studio {
     const [c, d] = [await this.pinAt(`${name}.${pin}`), await this.pinAt(hole)];
     if (Math.hypot(c.x - d.x, c.y - d.y) > 2) throw new Error(`${name}.${pin} is not in ${hole}`);
   }
+  /** Sets a property of the selected part. At once: "2" on the way to "2.2k" would be a resistor of 2 Ω. */
+  async set(name, value) {
+    await this.click(this.page.getByLabel(name, { exact: true }));
+    await this.page.keyboard.press("ControlOrMeta+a");
+    await sleep(400);
+    await this.page.keyboard.insertText(value);
+    await sleep(300);
+    // Out of the way: the pointer would hide what is written under the field.
+    const b = await this.page.getByLabel(name, { exact: true }).boundingBox();
+    await this.glide(b.x - 30, b.y + b.height / 2);
+  }
   color = (c) => this.click(this.page.getByRole("button", { name: `새 전선 색 ${c}` }));
   /** Clicks from pin to pin; `points` are bends, in breadboard steps from the first pin. */
   async wire(a, b, points = []) {
@@ -405,6 +416,16 @@ export class Studio {
     for (let i = 0; ; i++) {
       if (Number(await l.getAttribute("data-brightness")) > 0.05 === on) return;
       if (i > (FAST ? 1500 : 60)) throw new Error(`${name} is ${on ? "dark" : "lit"}`);
+      await sleep(100);
+    }
+  }
+  /** Waits for a LED to be between two brightnesses (0 to 1). */
+  async glow(name, low, high) {
+    const l = this.page.locator(`[data-id="${this.ids[name]}"] [data-brightness]`).first();
+    for (let i = 0; ; i++) {
+      const b = Number(await l.getAttribute("data-brightness"));
+      if (b >= low && b <= high) return;
+      if (i > (FAST ? 1500 : 60)) throw new Error(`${name} shines at ${b}, not ${low} to ${high}`);
       await sleep(100);
     }
   }
