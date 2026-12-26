@@ -1,1 +1,33 @@
 # Simupico
+
+라즈베리 파이 피코 2 W를 웹 브라우저에서 돌리는 시뮬레이터입니다. 부품을 연결하고 MicroPython 코드를 고쳐 가며
+실습하는 것을 목표로 만들고 있습니다. 화면과 회로 엔진은 [Simucleo](https://github.com/elecage/Simucleo)에서 가져오고,
+실험은 「라즈베리파이 피코 2W 레이드」를 따라갑니다.
+
+아직 개발 초기라 화면이 없습니다. 지금은 명령줄에서 프로그램을 돌려 볼 수 있습니다.
+
+## 어떻게 동작하나
+
+RP2350의 기계어를 흉내 내지 않습니다. 실제 보드에 올리는 MicroPython v1.29.0의 소스를 WebAssembly로 빌드하고,
+그 아래의 pico-sdk만 가상 하드웨어로 바꿉니다. 그래서 `machine` 모듈의 동작과 오류 메시지는 실물과 같은 코드에서 나오고,
+휴대폰에서도 돌릴 만큼 가볍습니다. 자세한 것은 [docs/architecture.md](docs/architecture.md)에 있습니다.
+
+## 빌드
+
+Emscripten과 Python 3, Node.js 22 이상이 필요합니다.
+
+```bash
+port/fetch.sh
+```
+
+```bash
+make -C port -j4
+```
+
+```bash
+node tests/run.mjs 프로그램.py --seconds 5
+```
+
+## 라이선스
+
+MIT. MicroPython은 MIT 라이선스이고, 저작권은 각 저작자에게 있습니다.

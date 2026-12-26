@@ -1,0 +1,172 @@
+diff --git a/extmod/machine_i2c.c b/extmod/machine_i2c.c
+index 6df040b..9bab2f6 100644
+--- a/extmod/machine_i2c.c
++++ b/extmod/machine_i2c.c
+@@ -187,56 +187,22 @@ static int mp_hal_i2c_read_byte(machine_i2c_obj_t *self, uint8_t *val, int nack)
+ int mp_machine_soft_i2c_transfer(mp_obj_base_t *self_in, uint16_t addr, size_t n, mp_machine_i2c_buf_t *bufs, unsigned int flags) {
+     machine_i2c_obj_t *self = (machine_i2c_obj_t *)self_in;
+ 
+-    // start the I2C transaction
+-    int ret = mp_hal_i2c_start(self);
+-    if (ret != 0) {
+-        return ret;
+-    }
+-
+-    // write the slave address
+-    ret = mp_hal_i2c_write_byte(self, (addr << 1) | (flags & MP_MACHINE_I2C_FLAG_READ));
+-    if (ret < 0) {
+-        return ret;
+-    } else if (ret != 0) {
+-        // nack received, release the bus cleanly
+-        mp_hal_i2c_stop(self);
+-        return -MP_ENODEV;
+-    }
+-
++    // The board model takes whole transfers instead of single clock edges.
++    extern int sim_i2c_transfer(int id, int scl, int sda, uint32_t hz, uint8_t addr, uint8_t *buf, size_t len, int flags);
+     int transfer_ret = 0;
+-    for (; n--; ++bufs) {
+-        size_t len = bufs->len;
+-        uint8_t *buf = bufs->buf;
+-        if (flags & MP_MACHINE_I2C_FLAG_READ) {
+-            // read bytes from the slave into the given buffer(s)
+-            while (len--) {
+-                ret = mp_hal_i2c_read_byte(self, buf++, (n | len) == 0);
+-                if (ret != 0) {
+-                    return ret;
+-                }
+-            }
+-        } else {
+-            // write bytes from the given buffer(s) to the slave
+-            while (len--) {
+-                ret = mp_hal_i2c_write_byte(self, *buf++);
+-                if (ret < 0) {
+-                    return ret;
+-                } else if (ret != 0) {
+-                    // nack received, stop sending
+-                    n = 0;
+-                    break;
+-                }
+-                ++transfer_ret; // count the number of acks
+-            }
+-        }
+-    }
+-
+-    // finish the I2C transaction
+-    if (flags & MP_MACHINE_I2C_FLAG_STOP) {
+-        ret = mp_hal_i2c_stop(self);
+-        if (ret != 0) {
+-            return ret;
++    do {
++        size_t len = n ? bufs->len : 0;
++        int sim_flags = (flags & MP_MACHINE_I2C_FLAG_READ ? 1 : 0)
++            | ((flags & MP_MACHINE_I2C_FLAG_STOP) && n <= 1 ? 0 : 2) | (transfer_ret ? 4 : 0);
++        int ret = sim_i2c_transfer(-1, self->scl, self->sda, 500000 / (self->us_delay ? self->us_delay : 1), addr, n ? bufs->buf : NULL, len, sim_flags);
++        if (ret < 0) {
++            return ret == -2 ? -MP_ETIMEDOUT : -MP_ENODEV;
+         }
++        transfer_ret += ret;
++        ++bufs;
++    } while (n > 1 && n--);
++    if (flags & MP_MACHINE_I2C_FLAG_READ) {
++        transfer_ret = 0;
+     }
+ 
+     return transfer_ret;
+diff --git a/extmod/machine_mem.c b/extmod/machine_mem.c
+index 967d8d7..38ea259 100644
+--- a/extmod/machine_mem.c
++++ b/extmod/machine_mem.c
+@@ -70,34 +70,13 @@ static mp_obj_t machine_mem_subscr(mp_obj_t self_in, mp_obj_t index, mp_obj_t va
+     } else if (value == MP_OBJ_SENTINEL) {
+         // load
+         uintptr_t addr = MICROPY_MACHINE_MEM_GET_READ_ADDR(index, self->elem_size);
+-        uint32_t val;
+-        switch (self->elem_size) {
+-            case 1:
+-                val = (*(uint8_t *)addr);
+-                break;
+-            case 2:
+-                val = (*(uint16_t *)addr);
+-                break;
+-            default:
+-                val = (*(uint32_t *)addr);
+-                break;
+-        }
++        uint32_t val = sim_mem_read(addr, self->elem_size);
+         return mp_obj_new_int(val);
+     } else {
+         // store
+         uintptr_t addr = MICROPY_MACHINE_MEM_GET_WRITE_ADDR(index, self->elem_size);
+         uint32_t val = mp_obj_get_int_truncated(value);
+-        switch (self->elem_size) {
+-            case 1:
+-                (*(uint8_t *)addr) = val;
+-                break;
+-            case 2:
+-                (*(uint16_t *)addr) = val;
+-                break;
+-            default:
+-                (*(uint32_t *)addr) = val;
+-                break;
+-        }
++        sim_mem_write(addr, self->elem_size, val);
+         return mp_const_none;
+     }
+ }
+diff --git a/ports/rp2/machine_uart.c b/ports/rp2/machine_uart.c
+index 9a4507a..6552e29 100644
+--- a/ports/rp2/machine_uart.c
++++ b/ports/rp2/machine_uart.c
+@@ -165,7 +165,7 @@ static void uart_drain_rx_fifo(machine_uart_obj_t *self, uint32_t max_items) {
+             // Get a byte from uart and put into the buffer. Every entry from
+             // the FIFO is accompanied by 4 error bits, that may be used for
+             // error handling.
+-            uint16_t c = uart_get_hw(self->uart)->dr;
++            uint16_t c = sim_uart_get(self->uart);
+             max_items -= 1;
+             if (c & UART_UARTDR_OE_BITS) {
+                 // Overrun Error: We missed at least one byte. Not much we can do here.
+@@ -195,7 +195,7 @@ static void uart_fill_tx_fifo(machine_uart_obj_t *self) {
+     if (write_mutex_try_lock(self)) {
+         while (uart_is_writable(self->uart) && ringbuf_avail(&self->write_buffer) > 0) {
+             // get a byte from the buffer and put it into the uart
+-            uart_get_hw(self->uart)->dr = ringbuf_get(&(self->write_buffer));
++            sim_uart_put(self->uart, ringbuf_get(&(self->write_buffer)));
+         }
+         write_mutex_unlock(self);
+     }
+diff --git a/py/compile.c b/py/compile.c
+index 263f456..44ceaaf 100644
+--- a/py/compile.c
++++ b/py/compile.c
+@@ -848,6 +848,12 @@ static bool compile_built_in_decorator(compiler_t *comp, size_t name_len, mp_par
+     qstr attr = MP_PARSE_NODE_LEAF_ARG(name_nodes[1]);
+     if (attr == MP_QSTR_bytecode) {
+         *emit_options = MP_EMIT_OPT_BYTECODE;
++    #if MICROPY_COMP_NATIVE_AS_BYTECODE
++    } else if (attr == MP_QSTR_native) {
++        // Same meaning, without the speed. Viper code has its own integer
++        // rules, so it stays an error rather than giving other results.
++        *emit_options = MP_EMIT_OPT_BYTECODE;
++    #endif
+     #if MICROPY_EMIT_NATIVE
+     } else if (attr == MP_QSTR_native) {
+         *emit_options = MP_EMIT_OPT_NATIVE_PYTHON;
+diff --git a/py/vm.c b/py/vm.c
+index ed0ddd6..14e9c34 100644
+--- a/py/vm.c
++++ b/py/vm.c
+@@ -239,7 +239,11 @@ mp_vm_return_kind_t MICROPY_WRAP_MP_EXECUTE_BYTECODE(mp_execute_bytecode)(mp_cod
+ #define MARK_EXC_IP_SELECTIVE()
+ // Immediately before dispatch, save the current ip, which will be the opcode
+ // about to be dispatched.
+-#define MARK_EXC_IP_GLOBAL() { code_state->ip = ip; }
++#define MARK_EXC_IP_GLOBAL() { code_state->ip = ip; MICROPY_VM_HOOK_OP }
++#endif
++
++#ifndef MICROPY_VM_HOOK_OP
++#define MICROPY_VM_HOOK_OP
+ #endif
+ 
+ #if MICROPY_OPT_COMPUTED_GOTO
