@@ -6,6 +6,7 @@ import initBoard, { Board } from "../crates/board/pkg/simupico_board.js";
 const { default: createSimupico } = await import(`../port/${process.env.SIMUPICO_BUILD ?? "build"}/simupico.mjs`);
 await initBoard({ module_or_path: fs.readFileSync(new URL("../crates/board/pkg/simupico_board_bg.wasm", import.meta.url)) });
 
+const FLASH_BYTES = 0x280000;
 const PROMPT = "\r\n>>> ";
 
 class HeadlessHost extends BoardHost {
@@ -50,8 +51,9 @@ const bytes = (data) => (typeof data === "string" ? new TextEncoder().encode(dat
  * `wires` are pairs like ["mcu.GP15", "r1.1"], `parts` maps ids to
  * [kind, properties], `program` runs once, `script` holds things to do at a time in ms.
  * `drawn` is a whole circuit in their place: what `setCircuit` takes.
+ * `flash` is the file system an earlier run left (its result's `flash()`).
  */
-export async function run(files, { seconds = 5, parts = {}, wires = [], script = [], program = "main.py", drawn } = {}) {
+export async function run(files, { seconds = 5, parts = {}, wires = [], script = [], program = "main.py", drawn, flash } = {}) {
     const board = new Board();
     const pin = (s) => ({ part: s.slice(0, s.indexOf(".")), pin: s.slice(s.indexOf(".") + 1) });
     const circuit = {
@@ -66,6 +68,8 @@ export async function run(files, { seconds = 5, parts = {}, wires = [], script =
     const list = Object.entries(files).map(([path, data]) => ({ path, data: bytes(data) }));
     const host = new HeadlessHost(board, list, seconds * 1e9, script);
     host.module = await createSimupico({ host });
+    const at = host.module._sim_flash_fs();
+    if (flash) host.module.HEAPU8.set(flash, at);
     const started = performance.now();
     let failure;
     host.module
@@ -75,5 +79,5 @@ export async function run(files, { seconds = 5, parts = {}, wires = [], script =
             host.finish("crash");
         });
     const end = await host.done;
-    return { end, out: host.out, host, board, failure, wallMs: performance.now() - started };
+    return { end, out: host.out, host, board, failure, wallMs: performance.now() - started, flash: () => host.module.HEAPU8.slice(at, at + FLASH_BYTES) };
 }

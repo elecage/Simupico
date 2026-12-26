@@ -17,6 +17,7 @@ export class BoardHost {
         this.module = undefined;
         this.now = 0;
         this.led = false;
+        this.toldUarts = 0;
     }
 
     // Views are taken anew each time: they die when the memory grows.
@@ -40,6 +41,9 @@ export class BoardHost {
 
     advance(now) {
         this.now = now;
+        if (now >= this.toldUarts + 5e6) {
+            this.#tellUarts();
+        }
         return this.#settle(this.board.advance(now));
     }
 
@@ -56,10 +60,16 @@ export class BoardHost {
         return this.#settle(next);
     }
 
-    uartTx(done, id, pin, baud, byte) {
+    /** Where the UARTs listen and how fast: a module may send at any time. */
+    #tellUarts() {
+        this.toldUarts = this.now;
         for (const u of [0, 1]) {
             this.board.uartRx(u, this.module._sim_uart_info(u, RX_PIN), this.module._sim_uart_info(u, RX_BAUD));
         }
+    }
+
+    uartTx(done, id, pin, baud, byte) {
+        this.#tellUarts();
         this.onUart(done, id, byte);
         return this.board.uartTx(done, pin, baud, byte);
     }

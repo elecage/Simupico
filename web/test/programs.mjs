@@ -7,16 +7,52 @@ import { load } from "./load.ts";
 
 const OUT = new URL("../public/book/", import.meta.url);
 const SECONDS = 6;
+/** Trained in Colab from the reader's own recordings. */
+const MODEL = "a model the reader trains";
 /** How these end is known: they fail on purpose, or need a part or a file that is not there yet. */
 const KNOWN = {
     "ch14_font_compare.py": "the reader's own nanum16.hgf",
     "ch14_pbm.py": "a picture the reader makes",
-    "ch14_sh1106.py": "SH1106 display",
     "ch14_writer.py": "the reader installs writer.py",
-    "ch16_ir_steps.py": "MLX90614 sensor",
+    "ch19_homing.py": "it sets off while still on the switch, which it takes for a fault",
     "ch23_config_naive.py": "on purpose",
     "ch23_crash.py": "on purpose",
     "ch23_log_demo.py": "logs an exception",
+    "ch32_benchmark.py": MODEL,
+    "ch32_gesture.py": MODEL,
+    "ch32_gesture_basic.py": MODEL,
+    "ch32_gesture_oled.py": MODEL,
+    "ch32_verify.py": MODEL,
+    "ch33_emg_classify.py": MODEL,
+    "ch33_gesture_nn.py": MODEL,
+    "ch33_mlp_check.py": MODEL,
+    "ch34_check.py": MODEL,
+    "ch35_evaluate.py": MODEL,
+    "ch35_finetune.py": MODEL,
+    "ch35_knn_live.py": "gestures the reader records",
+    "ch44_gesture.py": MODEL,
+};
+/** Programs that read a file an earlier one leaves on the board. */
+const AFTER = {
+    "ch49_hall_run.py": "ch49_hall_map.py",
+    "ch49_position.py": "ch49_hall_map.py",
+    "ch49_speed_pid.py": "ch49_hall_map.py",
+};
+/**
+ * What the programs of the sensor and motor chapters print when the part
+ * really works, not only that they do not fail. (`press`: [ms, part, down].)
+ */
+const PRINTS = {
+    "ch11_gps.py": { seconds: 9, out: /위도 37\.566\d\d {2}경도 126\.97/ },
+    "ch13_tc_basic.py": { out: /써모커플 +25\.00 °C +냉접점 +25\.00/ },
+    "ch15_two_sensors.py": { out: /A +49\.\d cm +B +49\.\d cm/ },
+    "ch19_homing.py": { seconds: 8, press: [[1500, "limit", true], [1900, "limit", false], [3500, "limit", true], [3501, "limit", false]], out: /원점 복귀 완료/ },
+    "ch30_imu_read.py": { out: /가속도 .* 1\.0\d g/ },
+    "ch33_emg_sampling.py": { out: /RMS +\d+\.\d/ },
+    "ch41_bpm_basic.py": { out: /심박 7[0-4] bpm/ },
+    "ch44_basic.py": { out: /→ reach/ },
+    "ch49_open_loop.py": { out: /홀 상태 5[^]*홀 상태 1[^]*홀 상태 3[^]*홀 상태 2[^]*홀 상태 6[^]*홀 상태 4/ },
+    "ch50_esc_pwm.py": { out: /스로틀 15\.0%/ },
 };
 const read = (f) => fs.readFileSync(new URL(f, OUT));
 
@@ -32,6 +68,9 @@ export { busCatalog, boardSignals } from "/src/parts/index.ts";`);
             name: `${c.id} ${p.entry}`,
             files: [...p.text.map(([f, to]) => [`examples/${c.dir}/${f}`, to]), ...p.data.map(([f, to]) => [`examples/${f}`, to])],
             entry: p.entry,
+            first: c.programs.find((q) => q.entry === AFTER[p.entry])?.text.map(([f, to]) => [`examples/${c.dir}/${f}`, to]),
+            before: AFTER[p.entry],
+            prints: PRINTS[p.entry],
             drawn: [JSON.stringify(toCircuit(programCircuit(c, p))), JSON.stringify(busCatalog()), JSON.stringify(boardSignals())],
         })));
     let next = 0;
@@ -41,7 +80,7 @@ export { busCatalog, boardSignals } from "/src/parts/index.ts";`);
         const give = () => (next < jobs.length ? w.postMessage(jobs[next++]) : (w.terminate(), resolve()));
         w.on("message", (m) => {
             if (m !== "ready") {
-                const known = KNOWN[m.name.split(" ")[1]];
+                const known = !m.silent && KNOWN[m.name.split(" ")[1]];
                 if (m.problem && known) m.problem = `(${known}) ${m.problem}`;
                 else if (m.problem) bad++;
                 if (m.problem || m.warnings.length) console.log(`${m.name}: ${m.problem ?? "runs"} ${m.warnings.join("; ")}`);
@@ -55,14 +94,24 @@ export { busCatalog, boardSignals } from "/src/parts/index.ts";`);
 } else {
     const { run } = await import("../../tests/headless.mjs");
     const lib = Object.fromEntries(Object.entries(JSON.parse(read("lib.json"))).map(([f, s]) => [`/${f}`, s]));
-    parentPort.on("message", async ({ name, files, entry, drawn }) => {
-        const r = await run({ ...lib, ...Object.fromEntries(files.map(([f, to]) => [`/${to}`, read(f)])) }, { seconds: SECONDS, program: entry, drawn });
+    parentPort.on("message", async ({ name, files, entry, drawn, first, before, prints }) => {
+        const all = (list) => ({ ...lib, ...Object.fromEntries(list.map(([f, to]) => [`/${to}`, read(f)])) });
+        // (Until it ends: longer than the program that is looked at.)
+        const flash = first && (await run(all(first), { seconds: 20, program: before, drawn })).flash();
+        const r = await run(all(files), {
+            seconds: prints?.seconds ?? SECONDS, program: entry, drawn, flash,
+            script: (prints?.press ?? []).map(([at, id, down]) => ({ at, do: (h) => h.board.press(id, down) })),
+        });
         const error = /^(\w*(Error|Exception)\b.*)$/m.exec(r.out.slice(Math.max(0, r.out.lastIndexOf("Traceback"))));
         const at = [...r.out.matchAll(/File "([^"]+)", line (\d+)/g)].at(-1);
+        const silent = !!prints && !prints.out.test(r.out);
         parentPort.postMessage({
             name,
             warnings: JSON.parse(r.board.warnings()),
-            problem: r.failure ? `crash ${r.failure}` : r.out.includes("Traceback") ? `${error?.[1].trim()} (${at?.[1]}:${at?.[2]})` : undefined,
+            silent,
+            problem: r.failure ? `crash ${r.failure}`
+                : silent ? `does not print ${prints.out}: ${JSON.stringify(r.out.slice(-200))}`
+                : r.out.includes("Traceback") ? `${error?.[1].trim()} (${at?.[1]}:${at?.[2]})` : undefined,
         });
     });
     parentPort.postMessage("ready");

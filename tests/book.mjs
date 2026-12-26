@@ -18,10 +18,11 @@ const HOST_LIMIT_MS = 60_000;
 const walk = (dir) =>
     fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(`${dir}/${e.name}`) : [`${dir}/${e.name}`]));
 
-/** The files a reader has on the board: the book's lib, two mip drivers, the program's folder, and its chapter's app library. */
+/** The files a reader has on the board: the book's lib, the mip drivers, the program's folder, and its chapter's app library. */
 function boardFiles(program) {
     const files = {
         "/lib/ssd1306.py": fs.readFileSync(`${DRIVERS}/display/ssd1306/ssd1306.py`),
+        "/lib/sh1106.py": fs.readFileSync(new URL("../drivers/sh1106.py", import.meta.url)),
         "/lib/sdcard.py": fs.readFileSync(`${DRIVERS}/storage/sdcard/sdcard.py`),
     };
     const folder = path.dirname(program);

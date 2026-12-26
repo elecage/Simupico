@@ -60,7 +60,7 @@ function TftScreen({ visual, x, y, w, h, px, py }: { visual: VisualState; x: num
   );
 }
 
-interface Layout {
+export interface Layout {
   w: number;
   h: number;
   pins: string[];
@@ -70,7 +70,7 @@ interface Layout {
   label: string;
 }
 
-function TftBody({ visual, l }: { visual: VisualState; l: Layout }) {
+export function TftBody({ visual, l }: { visual: VisualState; l: Layout }) {
   const s = l.screen;
   return (
     <g>

@@ -103,12 +103,71 @@ class Bench {
     this.gnd(`j${col + 2}`);
   }
   /** Hanging below the board, right under the Pico's I2C0 pins. */
-  oled(x = 43) {
-    this.add("oled", "oled-ssd1306", x, 23);
+  oled(x = 43, kind = "oled-ssd1306") {
+    this.add("oled", kind, x, 23);
     this.toPicoBelow("oled.SDA", "GP20", BLUE);
     this.toPicoBelow("oled.SCL", "GP21", ORANGE);
     this.wire("oled.GND", this.rail("bn", 46), BLACK);
     this.wire("oled.VCC", this.rail("bp", 47), RED);
+  }
+  /** From a pin below the board up to a Pico pin on its near side, across at `y`. */
+  up(from: string, to: string, y: number, color: string) {
+    const [a, b] = [this.#at(this.#ref(from)), this.#at(this.#ref(to))];
+    this.wire(from, to, color, a.x === b.x ? [] : [{ x: a.x, y }, { x: b.x, y }]);
+  }
+  /** From a pin at the side of a module above the board: `dx` out, then along a lane. */
+  side(from: string, signal: string, dx: number, color = COLORS[this.#color++ % COLORS.length]) {
+    const [a, b] = [this.#at(this.#ref(from)), this.#at(this.#ref(this.hole(signal)))];
+    const y = -1 - 0.7 * this.#lanes.top++;
+    this.wire(from, this.hole(signal), color, [{ x: a.x + dx, y: a.y }, { x: a.x + dx, y }, { x: b.x, y }]);
+  }
+  /** The motion sensor on the left of the board, on I2C0 like the display.
+   * `vcc`: where its 3.3 V comes from if not from the + rail. */
+  imu(vcc?: string) {
+    const col = 20;
+    this.plug("imu", "mpu6050", "g", col);
+    if (vcc) this.wire(`j${col}`, vcc, RED, [{ x: col + 1, y: 17 }, { x: Number(vcc.slice(1)) + 1, y: 17 }]);
+    else this.v3(`j${col}`);
+    this.gnd(`j${col + 1}`);
+    this.toPico(`j${col + 2}`, "GP21", ORANGE, true);
+    this.toPico(`j${col + 3}`, "GP20", BLUE, true);
+  }
+  /** A supply at the top left, on the upper rails. */
+  supply(voltage: number) {
+    this.add("dc", "battery", 1, -7, { voltage });
+    this.wire("dc.+", "tp2", RED, [{ x: 2, y: -1.5 }, { x: 3, y: -1.5 }]);
+    this.wire("dc.-", this.rail("tn", 4), BLACK);
+  }
+  /** The TB6612FNG in the middle of the board, the geared motor below it, and
+   * a 5 V supply for the motor on the lower + rail (not the Pico's 3.3 V). */
+  gearMotor() {
+    this.add("dc", "battery", -8, 13, { voltage: 5 });
+    this.wire("dc.+", "bp1", RED, [{ x: -7, y: 19 }]);
+    this.wire("dc.-", this.rail("bn", 1), BLACK, [{ x: -4, y: 18 }]);
+    this.plug("driver", "tb6612fng", "c", 30);
+    this.wire("j30", "bp29", RED);
+    this.wire("j31", this.hole("3V3"), RED, [{ x: 32, y: 16.4 }, { x: 60, y: 16.4 }]);
+    this.wire("j37", "bn37", BLACK);
+    ["GP6", "GP7", "GP8", "GP9"].forEach((gp, i) => this.toPico(`a${30 + i}`, gp));
+    this.add("motor", "motor-n20", 30, 24);
+    this.up("motor.M1", "j33", 20.6, RED);
+    this.up("motor.VCC", "i31", 21.2, BLUE);
+    this.up("motor.A", this.hole("GP18"), 22.6, YELLOW);
+    this.up("motor.B", this.hole("GP19"), 22, GREEN);
+    this.wire("motor.GND", "bn35", BLACK);
+    this.up("motor.M2", "j34", 21.6, "#9ca3af");
+  }
+  knob(col: number) {
+    this.plug("knob", "rotary-encoder", "g", col);
+    this.toPico(`j${col}`, "GP20");
+    this.toPico(`j${col + 1}`, "GP21");
+    this.toPico(`j${col + 2}`, "GP22");
+    this.wire(`j${col + 3}`, this.hole("3V3", true), RED, [{ x: col + 4, y: 17.2 }, { x: 60, y: 17.2 }]);
+    this.gnd(`j${col + 4}`);
+  }
+  /** Wires from a module's pins below the board to Pico pins on its far side. */
+  across(part: string, pins: Record<string, string>) {
+    for (const [pin, signal] of Object.entries(pins)) this.toPico(`${part}.${pin}`, signal);
   }
   toPicoBelow(from: string, signal: string, color: string) {
     const a = this.#at(this.#ref(from));
@@ -273,6 +332,168 @@ export const CIRCUITS: Record<string, (b: Bench) => void> = {
     b.led(15, 30);
     b.pot(26, 18);
     b.button(17, 6);
+  },
+  two_sensors: (b) => {
+    CIRCUITS.sonic(b);
+    b.add("sonar2", "hc-sr04", 15, -7);
+    b.toPico("sonar2.TRIG", "GP7", GREEN);
+    b.wire("sonar2.VCC", "i63", RED, [{ x: 18, y: -1 }, { x: 13.5, y: -1 }, { x: 13.5, y: -9.6 }, { x: 66.6, y: -9.6 }, { x: 66.6, y: 14 }]);
+    b.wire("sonar2.GND", b.rail("tn", 21), BLACK);
+    b.parts.push({ id: "r3", kind: "resistor", x: 20, y: ROWS.b, props: { ...PART_BY_KIND.resistor.props, ohms: "10k" } });
+    b.parts.push({ id: "r4", kind: "resistor", x: 16, y: ROWS.c, props: { ...PART_BY_KIND.resistor.props, ohms: "20k" } });
+    b.wire("sonar2.ECHO", "a23", BLUE, [{ x: 20, y: 0 }, { x: 24, y: 0 }]);
+    b.toPico("a19", "GP6", ORANGE);
+    b.wire("e15", b.rail("bn", 17), BLACK);
+  },
+  gps: (b) => {
+    b.add("gps", "gps-neo6m", 50, -14);
+    b.toPico("gps.TX", "GP1", ORANGE);
+    b.toPico("gps.RX", "GP0", BLUE);
+    b.wire("gps.GND", b.rail("tn", 54), BLACK);
+    b.wire("gps.VCC", b.hole("3V3"), RED, [{ x: 52, y: -4.2 }, { x: 43, y: -4.2 }, { x: 43, y: 16.6 }, { x: 60, y: 16.6 }]);
+  },
+  thermo: (b) => {
+    CIRCUITS.sd(b);
+    b.add("tc", "max31855", 62, -14);
+    b.side("tc.DO", "GP4", -1.8, GREEN);
+    b.side("tc.CS", "GP5", -1.2, YELLOW);
+    b.side("tc.CLK", "GP6", -0.6, ORANGE);
+    b.wire("tc.GND", b.rail("tn", 58), BLACK, [{ x: 59.6, y: -11 }]);
+    b.wire("tc.VIN", b.hole("3V3"), RED, [{ x: 58.8, y: -13 }, { x: 58.8, y: -15 }, { x: 78, y: -15 }, { x: 78, y: 17 }, { x: 60, y: 17 }]);
+  },
+  tft: (b) => {
+    b.add("tft", "tft-st7789", 20, 23);
+    b.across("tft", { SCL: "GP10", SDA: "GP11", RES: "GP13", DC: "GP14" });
+    b.gnd("tft.GND");
+    b.v3("tft.VCC");
+    b.up("tft.BLK", b.rail("bp", 31), 21, RED);
+  },
+  oled_spi: (b) => {
+    b.add("oled", "oled-ssd1306-spi", 20, 23);
+    b.across("oled", { D0: "GP10", D1: "GP11", RES: "GP13", DC: "GP14", CS: "GP9" });
+    b.gnd("oled.GND");
+    b.v3("oled.VCC");
+  },
+  sh1106: (b) => b.oled(43, "oled-sh1106"),
+  infrared: (b) => {
+    b.oled();
+    b.button(17, 10);
+    b.plug("ir", "mlx90614", "g", 26);
+    b.v3("j26");
+    b.gnd("j27");
+    b.toPico("j28", "GP21", ORANGE, true);
+    b.toPico("j29", "GP20", BLUE, true);
+  },
+  continuous: (b) => {
+    CIRCUITS.servo(b);
+    b.parts.find((p) => p.id === "servo1")!.kind = "servo-360";
+    b.parts.find((p) => p.id === "servo1")!.props = { ...PART_BY_KIND["servo-360"].props };
+  },
+  gearmotor: (b) => {
+    b.gearMotor();
+    b.knob(14);
+  },
+  driver: (b) => {
+    b.supply(12);
+    b.add("driver", "a4988", 42, -14);
+    ["EN", "MS1", "MS2", "MS3", "STEP", "DIR"].forEach((pin, i) => b.side(`driver.${pin}`, `GP${11 - i}`, -3.6 + 0.6 * i));
+    b.wire("driver.RST", "driver.SLP", PURPLE, [{ x: 41.5, y: -9 }, { x: 41.5, y: -8 }]);
+    b.add("motor", "stepper-nema17", 55, -17);
+    ([["1A", "A+", "#111827"], ["1B", "A-", GREEN], ["2A", "B+", RED], ["2B", "B-", BLUE]] as const).forEach(([out, pin, color], i) => {
+      const y = { "2B": -11, "2A": -10, "1A": -9, "1B": -8 }[out];
+      b.wire(`driver.${out}`, `motor.${pin}`, color, [{ x: 52 + 0.5 * i, y }, { x: 52 + 0.5 * i, y: -6 + 0.5 * i }, { x: 58 + i, y: -6 + 0.5 * i }]);
+    });
+    b.wire("driver.VMOT", "tp43", RED, [{ x: 49, y: -13 }, { x: 49, y: -15 }, { x: 35, y: -15 }, { x: 35, y: 0 }, { x: 44, y: 0 }]);
+    b.wire("driver.GND", b.rail("tn", 50), BLACK, [{ x: 50, y: -12 }, { x: 50, y: 0.3 }]);
+    b.wire("driver.GND2", b.rail("tn", 48), BLACK, [{ x: 48.6, y: -6 }, { x: 48.6, y: 0.3 }]);
+    b.wire("driver.VDD", b.hole("3V3"), RED, [{ x: 51, y: -7 }, { x: 51, y: -1.5 }, { x: 66, y: -1.5 }, { x: 66, y: 16.6 }, { x: 60, y: 16.6 }]);
+  },
+  homing: (b) => {
+    CIRCUITS.stepper(b);
+    b.add("limit", "lever-switch", 46, 24);
+    b.wire("limit.NC", b.hole("GP19"), YELLOW, [{ x: 51, y: 29.5 }, { x: 53, y: 29.5 }, { x: 53, y: 21.5 }, { x: 49, y: 21.5 }]);
+    b.wire("limit.COM", b.rail("bn", 43), BLACK, [{ x: 47, y: 29.5 }, { x: 44, y: 29.5 }]);
+  },
+  imu: (b) => {
+    b.led(15, 30);
+    b.imu();
+  },
+  gesture: (b) => {
+    CIRCUITS.imu(b);
+    b.oled();
+  },
+  learning: (b) => {
+    CIRCUITS.gesture(b);
+    b.button(17, 10);
+  },
+  muscles: (b) => {
+    CIRCUITS.gesture(b);
+    [26, 27, 28].forEach((gp, i) => {
+      b.add(`emg${gp}`, "myoware", 8 + 9 * i, 24);
+      b.v3(`emg${gp}.VIN`);
+      b.gnd(`emg${gp}.GND`);
+      b.up(`emg${gp}.RAW`, b.hole(`GP${gp}`), 22.6 - 0.6 * i, COLORS[i]);
+    });
+  },
+  vibration: (b) => {
+    b.gearMotor();
+    b.imu(b.hole("3V3", true));
+  },
+  ecg: (b) => {
+    b.oled();
+    b.led(15, 32);
+    b.plug("ecg", "ad8232", "g", 16);
+    b.gnd("j16");
+    b.v3("j17");
+    b.toPico("j18", "GP26");
+    b.toPico("j19", "GP19");
+    b.toPico("j20", "GP18");
+  },
+  position: (b) => {
+    b.gearMotor();
+    b.button(16, 14);
+  },
+  arm: (b) => {
+    CIRCUITS.learning(b);
+    b.supply(5);
+    ["GP10", "GP11", "GP12", "GP13"].forEach((gp, i) => {
+      const [id, x] = [`servo${i + 1}`, 38 + 6 * i];
+      b.add(id, "servo", x, -11);
+      b.wire(`${id}.GND`, b.rail("tn", x), BLACK);
+      b.wire(`${id}.V+`, b.rail("tp", x + 1), RED);
+      b.toPico(`${id}.SIG`, gp, ORANGE);
+    });
+  },
+  hall: (b) => {
+    b.pot(26, 36);
+    b.add("dc", "battery", 6, 27, { voltage: 12 });
+    b.add("driver", "drv8313", 17, 24);
+    b.across("driver", { IN1: "GP10", IN2: "GP11", IN3: "GP12", EN: "GP13", nFT: "GP14" });
+    b.gnd("driver.GND");
+    b.wire("dc.+", "driver.VM", RED, [{ x: 7, y: 33.2 }, { x: 18, y: 33.2 }]);
+    b.wire("dc.-", "driver.GND2", BLACK, [{ x: 10, y: 34 }, { x: 19, y: 34 }]);
+    b.add("motor", "bldc-hall", 30, 23);
+    ([["OUT1", "U", YELLOW], ["OUT2", "V", GREEN], ["OUT3", "W", BLUE]] as const).forEach(([out, phase, color], i) =>
+      b.wire(`driver.${out}`, `motor.${phase}`, color, [{ x: 20 + i, y: 37.4 - 0.6 * i }, { x: 31 + i, y: 37.4 - 0.6 * i }]),
+    );
+    // The hall outputs are open collector: 10 kΩ up to 3V3 each.
+    ([["HA", "GP18", "f", 24], ["HB", "GP19", "h", 25], ["HC", "GP20", "f", 30]] as const).forEach(([pin, gp, row, col], i) => {
+      b.parts.push({ id: `r${pin}`, kind: "resistor", x: col + 1, y: ROWS[row], props: { ...PART_BY_KIND.resistor.props, ohms: "10k" } });
+      b.wire(`motor.${pin}`, `j${col}`, COLORS[i], [{ x: 34 + i, y: 34 + 0.5 * i }, { x: 28.4 - 0.5 * i, y: 34 + 0.5 * i }, { x: 28.4 - 0.5 * i, y: 21 }, { x: col + 1, y: 21 }]);
+      b.toPico(`i${col}`, gp, COLORS[i], true);
+      b.wire(`j${col + 4}`, b.rail("bp", [27, 29, 33][i]), RED);
+    });
+    b.wire("motor.VCC", "j63", RED, [{ x: 37, y: 34.2 }, { x: 64, y: 34.2 }]);
+    b.wire("motor.GND", b.rail("bn", 43), BLACK, [{ x: 38, y: 33.7 }, { x: 44, y: 33.7 }]);
+  },
+  esc: (b) => {
+    b.pot(26, 30);
+    b.add("dc", "battery", 68, 28, { voltage: 12 });
+    b.add("esc", "esc-bldc", 48, 23);
+    b.wire("esc.SIG", b.hole("GP16"), "#f8fafc", [{ x: 49, y: 33 }, { x: 45, y: 33 }]);
+    b.wire("esc.GND", b.rail("bn", 46), BLACK, [{ x: 50, y: 33.8 }, { x: 46.5, y: 33.8 }, { x: 46.5, y: 20.6 }]);
+    b.wire("dc.+", "esc.BAT+", RED, [{ x: 69, y: 33.8 }, { x: 57, y: 33.8 }]);
+    b.wire("dc.-", "esc.BAT-", BLACK, [{ x: 72, y: 34.6 }, { x: 58, y: 34.6 }]);
   },
 };
 

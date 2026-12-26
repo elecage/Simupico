@@ -395,3 +395,5 @@
 .btn-body { fill: #333; }
 .btn-cap { fill: #111; stroke: #555; }
 .pcb { fill: #f2f2f0; stroke: #9aa; }
+.chip-dark { fill: #1f2937; font: 600 calc(4.4px * var(--text-size, 1)) system-ui, "Noto Sans KR", sans-serif; pointer-events: none; }
+.module-label.dense { font-size: calc(2.7px * var(--text-size, 1)); }

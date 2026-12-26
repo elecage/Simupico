@@ -110,7 +110,7 @@ export function BookDialog({ onOpen, onOpenSaved, onNew, onFile, onClose }: Prop
                     <b>{p.app ? `${p.app}/${p.entry}` : p.entry}</b>
                     <span>{p.title}</span>
                     {p.needs && <em>{NEEDS[p.needs]}</em>}
-                    {ownWiring(p) && <em>{ownWiring(p) === "part" ? t("부품 준비 중") : t("배선을 바꿔야 함")}</em>}
+                    {ownWiring(p) && <em>{t("배선을 바꿔야 함")}</em>}
                   </button>
                 </li>
               ))}

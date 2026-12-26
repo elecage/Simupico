@@ -6,7 +6,8 @@ import { PARTS } from "./parts.ts";
 import { RFID } from "./rfid.ts";
 import { TFT } from "./tft.ts";
 import { TIER10 } from "./tier10.ts";
+import { TIER11 } from "./tier11.ts";
 import { THERMOCOUPLE } from "./thermocouple.ts";
 
-export const GROUPS: Record<string, Record<string, string>> = { APP, BOOK, PARTS, RFID, TFT, THERMOCOUPLE, TIER10 };
+export const GROUPS: Record<string, Record<string, string>> = { APP, BOOK, PARTS, RFID, TFT, THERMOCOUPLE, TIER10, TIER11 };
 export const EN: Record<string, string> = Object.assign({}, ...Object.values(GROUPS));

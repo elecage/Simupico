@@ -15,11 +15,12 @@ const walk = (dir) =>
 fs.rmSync(OUT, { recursive: true, force: true });
 fs.mkdirSync(OUT, { recursive: true });
 
-// The library, as a reader has it on the board, with the two drivers the book installs with mip.
+// The library, as a reader has it on the board, with the drivers the book installs with mip.
 const lib = {};
 for (const f of walk(`${BOOK}/lib`)) {
     lib[path.relative(BOOK, f)] = fs.readFileSync(f, "utf8");
 }
+lib["lib/sh1106.py"] = fs.readFileSync(root("drivers/sh1106.py"), "utf8");
 lib["lib/ssd1306.py"] = fs.readFileSync(`${DRIVERS}/display/ssd1306/ssd1306.py`, "utf8");
 lib["lib/sdcard.py"] = fs.readFileSync(`${DRIVERS}/storage/sdcard/sdcard.py`, "utf8");
 fs.writeFileSync(`${OUT}/lib.json`, JSON.stringify(lib));

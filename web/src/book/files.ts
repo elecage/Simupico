@@ -25,7 +25,7 @@ export interface Chapter {
 }
 
 export const chapterTitle = (id: string): string => tr((CHAPTERS as string[][]).find((c) => c[0] === id)?.[1] ?? id);
-/** Chapters whose circuit is wired up already ("bare": needs none, or parts that are not there yet). */
+/** Chapters whose circuit is wired up already ("bare": needs none, or the network, which is not there yet). */
 const wiring = (id: string): string => (CHAPTERS as string[][]).find((c) => c[0] === id)?.[2] ?? "bare";
 export const wired = (id: string) => wiring(id) !== "bare";
 /** Chapters that only use the board itself. */
@@ -34,19 +34,33 @@ export const boardOnly = (id: string) => ["ch01", "ch02", "ch03", "ch23", "ch29"
 /** Programs that need another circuit than their chapter's. */
 const OWN_CIRCUIT: Record<string, string> = {
   "ch04_threshold.py": "threshold",
+  "ch11_gps.py": "gps",
+  "ch11_gps_raw.py": "gps",
   "ch13_loopback.py": "loopback",
+  "ch13_tc_basic.py": "thermo",
+  "ch13_tc_logger.py": "thermo",
+  "ch13_tc_raw.py": "thermo",
+  "ch14_oled_spi.py": "oled_spi",
+  "ch14_sh1106.py": "sh1106",
+  "ch14_tft.py": "tft",
+  "ch15_two_sensors.py": "two_sensors",
+  "ch16_ir_basic.py": "infrared",
+  "ch16_ir_bus_speed.py": "infrared",
+  "ch16_ir_steps.py": "infrared",
+  "ch16_ir_thermometer.py": "infrared",
+  "ch17_continuous.py": "continuous",
+  "ch19_a4988_basic.py": "driver",
+  "ch19_accel_compare.py": "driver",
+  "ch19_homing.py": "homing",
+  "ch19_microstep.py": "driver",
 };
 
 /** The circuit a program is opened with. */
 export const programCircuit = (chapter: Chapter, program: Program) => circuit(OWN_CIRCUIT[program.entry] ?? wiring(chapter.id));
 
 /** Programs whose wiring differs from their chapter's circuit: the reader changes it as the book tells. */
-const OTHER_WIRING =
-  /^ch(05_transistor_switch|06_external_pulldown|10_(battery|calibrate)|11_gps\w*|13_tc_\w+|14_(tft|oled_spi)|15_two_sensors|19_(a4988_basic|microstep|homing|accel_compare))\.py$/;
-/** Parts that are not there yet. */
-const NO_PART = /^(ch16_ir_\w+|ch14_sh1106)\.py$/;
-export const ownWiring = (p: Program): "wiring" | "part" | undefined =>
-  p.app ? undefined : NO_PART.test(p.entry) ? "part" : OTHER_WIRING.test(p.entry) ? "wiring" : undefined;
+const OTHER_WIRING = /^ch(05_transistor_switch|06_external_pulldown|10_(battery|calibrate))\.py$/;
+export const ownWiring = (p: Program): boolean => !p.app && OTHER_WIRING.test(p.entry);
 
 const BASE = `${import.meta.env.BASE_URL}book/`;
 

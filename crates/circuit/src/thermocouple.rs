@@ -276,6 +276,13 @@ impl Thermocouple {
         }
     }
 
+    /// A real board takes a few hundred ms from power-up to its program,
+    /// here none: the first conversion is over by then.
+    pub fn warmed_up(&mut self) {
+        self.result = self.measure();
+        self.fresh = true;
+    }
+
     /// CS falls (`low`) or rises.
     fn cs(&mut self, now: Seconds, low: bool) {
         if low {
@@ -292,7 +299,6 @@ impl Thermocouple {
                     self.chip.conversion() * 1e3
                 )
             });
-            self.fresh = false;
             self.converting = None;
             self.reading = Some((self.result, 0));
             self.clocked = false;
@@ -308,6 +314,7 @@ impl Thermocouple {
     fn clock_in(&mut self) {
         if self.reading.is_some() && !self.clocked {
             self.clocked = true;
+            self.fresh = false;
             self.reads += 1;
             if let Some(n) = self.stale_note.take() {
                 self.stale += 1;

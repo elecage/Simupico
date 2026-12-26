@@ -815,10 +815,11 @@ const BLDC_J: f64 = 5e-5;
 /// Bearing friction (N·m) and viscous drag (N·m per rad/s).
 const BLDC_FRICTION: f64 = 0.002;
 const BLDC_DRAG: f64 = 2e-5;
-/// Powered but slower than this on average (rad/s) over
-/// [`BLDC_STALL_TIME`]: stalled.
-const BLDC_STALL_SPEED: f64 = 20.0;
-const BLDC_STALL_TIME: Seconds = 0.3;
+/// Powered but getting no further than this (rad, two sectors of the
+/// halls) in [`BLDC_STALL_TIME`]: stalled.
+const BLDC_STALL_TURN: f64 = 0.55;
+/// (Programs hold the rotor still on purpose for a while, to align it.)
+const BLDC_STALL_TIME: Seconds = 1.5;
 /// Hall sensor hysteresis (electrical rad): a sensor switches 2° past
 /// its threshold, so a rotor sitting on an edge does not chatter.
 const HALL_HYST: f64 = 2.0 * PI / 180.0;
@@ -1168,7 +1169,7 @@ pub struct HallBldc {
     pub powered: bool,
     time: Seconds,
     /// Start of the stall watch window: time and rotor angle.
-    stuck_since: Option<(Seconds, f64)>,
+    stuck_since: Option<(Seconds, f64, f64)>,
     /// Stalled now; a stall not reported yet.
     pub stalled: bool,
     pub stall_new: bool,
@@ -1368,21 +1369,20 @@ impl HallBldc {
         // hardly anywhere (it may rock back and forth).
         let driven = self.current.iter().any(|i| i.abs() > 0.5);
         if driven {
-            let (t0, a0) = *self.stuck_since.get_or_insert((now, self.theta));
-            // A sensorless start holds the rotor still on purpose for a
-            // while (alignment): watch longer.
-            let window = if self.sensorless {
-                5.0 * BLDC_STALL_TIME
-            } else {
-                BLDC_STALL_TIME
-            };
-            if now - t0 >= window {
-                let stuck = (self.theta - a0).abs() < BLDC_STALL_SPEED * (now - t0);
+            let (t0, lo, hi) = self
+                .stuck_since
+                .map_or((now, self.theta, self.theta), |(t, lo, hi)| {
+                    (t, lo.min(self.theta), hi.max(self.theta))
+                });
+            self.stuck_since = Some((t0, lo, hi));
+            if now - t0 >= BLDC_STALL_TIME {
+                // How far it got, not where it is: it may have turned back.
+                let stuck = hi - lo < BLDC_STALL_TURN;
                 if stuck && !self.stalled {
                     self.stall_new = true;
                 }
                 self.stalled = stuck;
-                self.stuck_since = Some((now, self.theta));
+                self.stuck_since = Some((now, self.theta, self.theta));
             }
         } else {
             self.stuck_since = None;
@@ -1843,6 +1843,7 @@ mod tests {
         let mut m = HallBldc::new();
         run_bldc(&mut m, 1.0, swap, false);
         assert!(m.rpm().abs() < 200.0, "{}", m.rpm());
+        run_bldc(&mut m, 1.0, swap, false);
         assert!(m.stalled && m.stall_new);
         // A brake on the shaft slows it down.
         let mut m = HallBldc::new();

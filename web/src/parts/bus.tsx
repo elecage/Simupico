@@ -16,7 +16,7 @@ const NoPower = ({ x, y }: { x: number; y: number }) => (
 );
 
 /** Header pins along the top or bottom edge, with their names on the board. */
-function Header({ pins, y, labelY }: { pins: { x: number; name: string }[]; y: number; labelY: number }) {
+export function Header({ pins, y, labelY }: { pins: { x: number; name: string }[]; y: number; labelY: number }) {
   return (
     <g>
       {pins.map((p) => (
@@ -66,7 +66,7 @@ function litPixels(b64: string): number {
   return n;
 }
 
-function OledBody({ visual, pins, label }: { visual: VisualState; pins: { x: number; name: string }[]; label: string }) {
+export function OledBody({ visual, pins, label }: { visual: VisualState; pins: { x: number; name: string }[]; label: string }) {
   const w = 12 * P,
     h = 9 * P;
   const screen = visual.screen;
@@ -97,7 +97,7 @@ function OledBody({ visual, pins, label }: { visual: VisualState; pins: { x: num
   );
 }
 
-const OLED_I2C_PINS = [
+export const OLED_I2C_PINS = [
   { x: 4, name: "GND" },
   { x: 5, name: "VCC" },
   { x: 6, name: "SCL" },

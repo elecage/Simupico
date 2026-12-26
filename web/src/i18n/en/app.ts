@@ -125,7 +125,6 @@ export const APP: Record<string, string> = {
   "_thread 준비 중": "_thread: not yet",
   "viper 코드 준비 중": "viper code: not yet",
   "배선 준비 중": "circuit: not yet",
-  "부품 준비 중": "part: not yet",
   "배선을 바꿔야 함": "needs other wiring",
   "{file|을/를} 내려받지 못했습니다.": "Could not download {file}.",
   "보드에 있는 LED": "the LED on the board",

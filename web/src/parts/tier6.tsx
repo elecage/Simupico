@@ -41,6 +41,13 @@ function tiltedBoard(roll: number, pitch: number, cx: number, cy: number, size: 
     .join(" ");
 }
 
+/** Movements of the hand holding the module: its key, name and corner. */
+const GESTURES: [string, string, number, number][] = [
+  ["leftright", t("좌우"), 0.2, 0.25],
+  ["updown", t("상하"), 0.2, 5.95],
+  ["circle", t("원"), 6.2, 5.95],
+];
+
 const MPU_PINS = ["VCC", "GND", "SCL", "SDA"];
 
 export const mpu6050: PartDef = {
@@ -48,12 +55,13 @@ export const mpu6050: PartDef = {
   name: t("가속도·자이로 (MPU-6050)"),
   category: "sensor",
   description:
-    t("GY-521 모듈. I2C 주소 0x68 (AD0을 High로 하면 0x69). 처음엔 잠자기 상태(PWR_MGMT_1 0x6B = 0x40)라 0x6B에 0을 써서 깨워야 측정값이 나옵니다. 0x3B부터 14바이트: 가속도 X·Y·Z, 온도(°C = 값/340 + 36.53), 자이로 X·Y·Z (빅엔디언 int16). 감도: ±2 g 16384 LSB/g, ±250 °/s 131 LSB/(°/s) (0x1C, 0x1B로 범위 변경). 가운데 기판을 마우스로 끌면 기울어집니다 — 좌우는 roll, 위아래는 pitch, 끄는 동안 그 속도가 자이로 값이 됩니다. 빠르게 왔다 갔다 끌거나 '흔들기' 버튼을 누르면 흔들립니다: 0.5초쯤 잦아드는 가속도(ax·ay·az, g)가 중력에 더해집니다. 모듈 가장자리를 끌면 옮겨집니다."),
+    t("GY-521 모듈. I2C 주소 0x68 (AD0을 High로 하면 0x69). 처음엔 잠자기 상태(PWR_MGMT_1 0x6B = 0x40)라 0x6B에 0을 써서 깨워야 측정값이 나옵니다. 0x3B부터 14바이트: 가속도 X·Y·Z, 온도(°C = 값/340 + 36.53), 자이로 X·Y·Z (빅엔디언 int16). 감도: ±2 g 16384 LSB/g, ±250 °/s 131 LSB/(°/s) (0x1C, 0x1B로 범위 변경). 가운데 기판을 마우스로 끌면 기울어집니다 — 좌우는 roll, 위아래는 pitch, 끄는 동안 그 속도가 자이로 값이 됩니다. 빠르게 왔다 갔다 끌거나 '흔들기' 버튼을 누르면 흔들립니다: 0.5초쯤 잦아드는 가속도(ax·ay·az, g)가 중력에 더해집니다. '좌우', '상하', '원'은 모듈을 손에 쥐고 그 모양으로 흔드는 동작입니다. 누르고 있는 동안 반복합니다. noise를 off로 하면 실제 센서에 있는 잡음이 없어집니다. 모듈 가장자리를 끌면 옮겨집니다."),
   w: 8,
   h: 9,
   pins: MPU_PINS.map((id, i) => ({ id, x: 2 + i, y: 9, label: id })),
-  props: { address: "0x68", roll: 0, pitch: 0, gx: 0, gy: 0, gz: 0, ax: 0, ay: 0, az: 0, temp: 25 },
-  propOptions: { address: ["0x68", "0x69"] },
+  props: { address: "0x68", noise: "on", roll: 0, pitch: 0, gx: 0, gy: 0, gz: 0, ax: 0, ay: 0, az: 0, temp: 25 },
+  propOptions: { address: ["0x68", "0x69"], noise: ["on", "off"] },
+  pressable: "panel",
   ranges: {
     roll: { min: -90, max: 90, step: 1, label: t("Roll (X축 기울기)"), unit: "°" },
     pitch: { min: -90, max: 90, step: 1, label: t("Pitch (Y축 기울기)"), unit: "°" },
@@ -100,6 +108,14 @@ export const mpu6050: PartDef = {
             {t("흔들기")}
           </text>
         </g>
+        {GESTURES.map(([name, label, x, y]) => (
+          <g key={name} data-action={`key:${name}`} className={visual.action === `key:${name}` ? "shake-button held" : "shake-button"} aria-label={label}>
+            <rect x={x * P} y={y * P} width={1.6 * P} height={1.1 * P} rx={1.5} />
+            <text x={(x + 0.8) * P} y={(y + 0.78) * P} textAnchor="middle">
+              {label}
+            </text>
+          </g>
+        ))}
         <text x={4 * P} y={-0.5 * P} textAnchor="middle" className="silk small value">
           roll {roll.toFixed(0)}° · pitch {pitch.toFixed(0)}°
         </text>

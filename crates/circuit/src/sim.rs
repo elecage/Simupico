@@ -1325,6 +1325,14 @@ impl CircuitSim {
                     b: PinRef::new(&p.id, "2a"),
                 });
             }
+            // Lever switch: COM on NC, on NO while the lever is down.
+            if p.kind == "lever-switch" {
+                let down = self.pressed.contains(&p.id);
+                wires.push(Wire {
+                    a: PinRef::new(&p.id, "COM"),
+                    b: PinRef::new(&p.id, if down { "NO" } else { "NC" }),
+                });
+            }
             // Rotary encoder push button: SW to GND.
             if p.kind == "rotary-encoder" && self.pressed.contains(&p.id) {
                 wires.push(Wire {
@@ -1641,7 +1649,7 @@ impl CircuitSim {
                         visual: vis,
                     });
                 }
-                "tact-switch" => {
+                "tact-switch" | "lever-switch" => {
                     add_visual(&p.id, VisualKind::Switch, 0);
                 }
                 "potentiometer" => {
@@ -2315,7 +2323,7 @@ impl CircuitSim {
                         g.lat = prop_f64(p, "lat", 37.5665);
                         g.lon = prop_f64(p, "lon", 126.978);
                         g.alt = prop_f64(p, "alt", 38.0);
-                        g.set_sky(now_s, prop_str(p, "sky", "open") != "indoor");
+                        g.set_sky(now_s, !p.props.get("indoor").is_some_and(truthy));
                     }
                 }
                 "motor-n20" => {
@@ -2465,7 +2473,7 @@ impl CircuitSim {
                         Bio::Ecg {
                             bpm: prop_f64(p, "bpm", 72.0).clamp(30.0, 220.0),
                             hum: prop_f64(p, "hum", 40.0).clamp(0.0, 500.0) / 1000.0,
-                            attached: prop_str(p, "electrodes", "on") != "off",
+                            attached: p.props.get("electrodes").is_none_or(truthy),
                         }
                     } else {
                         Bio::Emg {
@@ -5665,7 +5673,7 @@ impl CircuitSim {
                     n.edge(now, high);
                     if let Some(w) = n.bad_pulse.take() {
                         self.warnings.insert(format!(
-                            "{}: a {w:.2} µs high pulse is neither a 0 (0.4 µs) nor a 1 (0.8 µs) — check the timer period and duty values",
+                            "{}: a {w:.2} µs high pulse is neither a 0 (0.4 µs) nor a 1 (0.8 µs) — check the timing",
                             part.id
                         ));
                     }
@@ -5735,7 +5743,11 @@ impl CircuitSim {
             let Some(Device::Tc(t)) = self.devices.get_mut(&part.id) else {
                 continue;
             };
+            let was = t.powered;
             t.power(now, sol.v[part.vcc] - sol.v[part.gnd] >= TC_VMIN);
+            if t.powered && !was && now < 1e-3 {
+                t.warmed_up();
+            }
             let high = |n: usize| sol.v[n] > VDD / 2.0;
             t.pins(now, high(part.sck), high(part.cs));
             if let Some(w) = t.warning.take() {
@@ -6454,7 +6466,7 @@ fn hall_pull_ups(
             *since = None;
         } else if now - *since.get_or_insert(now) > 0.1 {
             warnings.insert(format!(
-                "{}: hall output H{} floats when high — the sensors are open collector: enable the pin's pull-up (GPIO_PULLUP) or add 10 kΩ to 3V3",
+                "{}: hall output H{} floats when high — the sensors are open collector: enable the pin's pull-up (Pin.PULL_UP) or add 10 kΩ to 3V3",
                 part.id,
                 ["A", "B", "C"][k]
             ));
@@ -6467,7 +6479,7 @@ fn shoot_through_warnings(id: &str, shoot: [bool; 3], warnings: &mut BTreeSet<St
     for (k, _) in shoot.iter().enumerate().filter(|(_, s)| **s) {
         let ph = ["A", "B", "C"][k];
         warnings.insert(format!(
-            "{id}: 데드타임 없이 상·하단이 동시에 켜짐(관통 전류) — INH{ph} and INL{ph} were on together (or one turned on less than {:.0} ns after the other turned off): shoot-through shorts the supply; insert dead time (TIM1 BDTR.DTG) and check the CHxN polarity",
+            "{id}: 데드타임 없이 상·하단이 동시에 켜짐(관통 전류) — INH{ph} and INL{ph} were on together (or one turned on less than {:.0} ns after the other turned off): shoot-through shorts the supply; leave a dead time between them",
             crate::tier9::SWITCH_OFF_TIME * 1e9
         ));
     }
@@ -7086,6 +7098,39 @@ mod tests {
         let (v, w) = make("3V3", "LM35");
         assert!(v < 0.01, "LM35 needs 4 V: {v}");
         assert!(w.iter().any(|w| w.starts_with("t: supply 3.3 V")), "{w:?}");
+    }
+
+    #[test]
+    fn lever_switch_moves_com_from_nc_to_no() {
+        let mut s = sim(
+            vec![part("sw", "lever-switch", &[])],
+            vec![
+                wire(("mcu", "GND"), ("sw", "COM")),
+                wire(("mcu", "GP0"), ("sw", "NC")),
+                wire(("mcu", "GP1"), ("sw", "NO")),
+                wire(("mcu", "3V3"), ("r0", "1")),
+            ],
+        );
+        let up = [((0, 0), Drive::PullUp), ((0, 1), Drive::PullUp)];
+        let mut read = |down: bool, t: f64| {
+            s.set_pressed("sw", down, at(t));
+            let drives: Vec<Drive> = s
+                .mcu_pins()
+                .iter()
+                .map(|p| {
+                    up.iter()
+                        .find(|(q, _)| q == p)
+                        .map_or(Drive::Float, |d| d.1)
+                })
+                .collect();
+            s.update(at(t), &drives);
+            (
+                s.mcu_voltage(0, 0).unwrap() > 1.5,
+                s.mcu_voltage(0, 1).unwrap() > 1.5,
+            )
+        };
+        assert_eq!(read(false, 0.001), (false, true));
+        assert_eq!(read(true, 0.002), (true, false));
     }
 
     #[test]
@@ -9084,7 +9129,7 @@ mod tests {
     fn bldc_with_halls_mixed_up_stalls_and_without_pull_ups_warns() {
         let mut s = bldc_sim();
         let mut t = 0.01;
-        commutate(&mut s, &mut t, 1.0, true, true);
+        commutate(&mut s, &mut t, 2.0, true, true);
         let v = motor(&mut s, t, "mot");
         assert!(v.rpm.unwrap().abs() < 300.0, "{:?}", v.rpm);
         assert!(v.motor.unwrap().stalled);

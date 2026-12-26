@@ -7,21 +7,21 @@ import { PITCH, type PartControl, type PartDef, type PinDef, type VisualState } 
 import { t } from "../i18n";
 
 const P = PITCH;
-const num = (v: string | number | undefined, d = 0) => (v === undefined || Number.isNaN(Number(v)) ? d : Number(v));
-const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
+export const num = (v: string | number | undefined, d = 0) => (v === undefined || Number.isNaN(Number(v)) ? d : Number(v));
+export const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 
-const NoPower = ({ x, y }: { x: number; y: number }) => (
+export const NoPower = ({ x, y }: { x: number; y: number }) => (
   <text x={x} y={y} textAnchor="middle" className="silk small unpowered" data-unpowered="1">
     {t("전원 부족")}
   </text>
 );
 
 /** Pins along the bottom edge from x0, their names as labels. */
-const row = (ids: string[], x0: number, y: number, labels: Record<string, string> = {}): PinDef[] =>
+export const row = (ids: string[], x0: number, y: number, labels: Record<string, string> = {}): PinDef[] =>
   ids.map((id, i) => ({ id, x: x0 + i, y, label: labels[id] ?? id }));
 
 /** `bare`: names on the canvas itself, below a part without a circuit board. */
-const PinNames = ({ pins, y, bare }: { pins: PinDef[]; y: number; bare?: boolean }) => (
+export const PinNames = ({ pins, y, bare }: { pins: PinDef[]; y: number; bare?: boolean }) => (
   <>
     {pins.map((p) => (
       <text key={p.id} x={p.x * P} y={y} textAnchor="middle" className={bare ? "silk module-label bare" : "silk module-label"}>
@@ -33,7 +33,7 @@ const PinNames = ({ pins, y, bare }: { pins: PinDef[]; y: number; bare?: boolean
 
 // ------------------------------------------------------- slider on a part
 
-interface Bar {
+export interface Bar {
   prop: string;
   min: number;
   max: number;
@@ -48,7 +48,7 @@ interface Bar {
 
 const barMax = (b: Bar, props: Record<string, string | number>) => (b.maxProp ? num(props[b.maxProp], b.max) : b.max);
 
-const barControl = (b: Bar): PartControl => ({
+export const barControl = (b: Bar): PartControl => ({
   hint: t("손잡이를 좌우로 끌어 값을 바꾸세요. 휠을 돌리면 조금씩 바뀝니다."),
   start(p, props) {
     const max = barMax(b, props);
@@ -64,7 +64,7 @@ const barControl = (b: Bar): PartControl => ({
   },
 });
 
-function BarView({ bar, value, unit, held }: { bar: Bar; value: number; unit: string; held: boolean }) {
+export function BarView({ bar, value, unit, held }: { bar: Bar; value: number; unit: string; held: boolean }) {
   const x = (bar.x0 + ((clamp(value, bar.min, bar.max) - bar.min) / (bar.max - bar.min)) * (bar.x1 - bar.x0)) * P;
   const y = bar.y * P;
   return (
@@ -81,7 +81,7 @@ function BarView({ bar, value, unit, held }: { bar: Bar; value: number; unit: st
 }
 
 /** A module whose measured quantity is a slider under its drawing. */
-function sliderModule(o: {
+export function sliderModule(o: {
   kind: string;
   name: string;
   category: PartDef["category"];

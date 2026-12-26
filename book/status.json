@@ -114,7 +114,7 @@
  "ch14_display_hangul/ch14_oled_hello.py": "OSError: [Errno 5] EIO",
  "ch14_display_hangul/ch14_oled_spi.py": "ok",
  "ch14_display_hangul/ch14_pbm.py": "OSError: [Errno 5] EIO",
- "ch14_display_hangul/ch14_sh1106.py": "ImportError: no module named 'sh1106'",
+ "ch14_display_hangul/ch14_sh1106.py": "OSError: [Errno 5] EIO",
  "ch14_display_hangul/ch14_show_time.py": "OSError: [Errno 5] EIO",
  "ch14_display_hangul/ch14_tft.py": "ok",
  "ch14_display_hangul/ch14_writer.py": "ImportError: no module named 'writer'",

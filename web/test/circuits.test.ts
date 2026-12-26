@@ -83,3 +83,27 @@ has("sensors", {
 has("servo", { GP4: ["servo1.SIG"], GP5: ["servo2.SIG"], "(dc5v.+,servo1.V+,servo2.V+)": ["dc5v.+", "servo1.V+", "servo2.V+"] });
 has("stepper", { GP15: ["stepper.IN1"], GP14: ["stepper.IN2"], GP13: ["stepper.IN3"], GP12: ["stepper.IN4"] });
 has("pio", { "GP2+GP5": [], "GP3+GP4": [] });
+has("gps", { GP0: ["gps.RX"], GP1: ["gps.TX"], "3V3": ["gps.VCC"] });
+has("thermo", { GP4: ["tc.DO"], GP5: ["tc.CS"], GP6: ["tc.CLK"] });
+has("tft", { GP10: ["tft.SCL"], GP11: ["tft.SDA"], GP13: ["tft.RES"], GP14: ["tft.DC"], "3V3": ["tft.BLK", "tft.VCC"] });
+has("oled_spi", { GP9: ["oled.CS"], GP10: ["oled.D0"], GP11: ["oled.D1"], GP13: ["oled.RES"], GP14: ["oled.DC"] });
+has("two_sensors", { GP3: ["sonar.TRIG"], GP2: ["r1.1", "r2.2"], GP7: ["sonar2.TRIG"], GP6: ["r3.1", "r4.2"] });
+has("infrared", { GP20: ["ir.SDA", "oled.SDA"], GP21: ["ir.SCL", "oled.SCL"], GP17: ["sw17.2a", "sw17.2b"] });
+has("continuous", { GP4: ["servo1.SIG"], GP5: ["servo2.SIG"], GP26: ["pot26.W"] });
+has("gearmotor", {
+  GP6: ["driver.PWMA"], GP7: ["driver.AIN2"], GP8: ["driver.AIN1"], GP9: ["driver.STBY"], GP18: ["motor.A"], GP19: ["motor.B"],
+  GP20: ["knob.CLK"], GP21: ["knob.DT"], GP22: ["knob.SW"], "(driver.AO1,motor.M1)": ["driver.AO1", "motor.M1"], "(dc.+,driver.VM)": ["dc.+", "driver.VM"],
+});
+has("driver", { GP6: ["driver.DIR"], GP7: ["driver.STEP"], GP8: ["driver.MS3"], GP9: ["driver.MS2"], GP10: ["driver.MS1"], GP11: ["driver.EN"], "(driver.RST,driver.SLP)": ["driver.RST", "driver.SLP"] });
+has("homing", { GP15: ["stepper.IN1"], GP12: ["stepper.IN4"], GP19: ["limit.NC"], GND: ["dc5v.-", "limit.COM", "stepper.GND"] });
+has("imu", { GP20: ["imu.SDA"], GP21: ["imu.SCL"], GP15: ["r15.2"] });
+has("learning", { GP17: ["sw17.2a", "sw17.2b"], GP20: ["imu.SDA", "oled.SDA"], GP21: ["imu.SCL", "oled.SCL"] });
+has("muscles", { GP26: ["emg26.RAW"], GP27: ["emg27.RAW"], GP28: ["emg28.RAW"] });
+has("ecg", { GP26: ["ecg.OUTPUT"], GP18: ["ecg.LO+"], GP19: ["ecg.LO-"] });
+has("position", { GP16: ["sw16.2a", "sw16.2b"], GP6: ["driver.PWMA"], GP18: ["motor.A"], GP19: ["motor.B"] });
+has("arm", { GP10: ["servo1.SIG"], GP11: ["servo2.SIG"], GP12: ["servo3.SIG"], GP13: ["servo4.SIG"] });
+has("hall", {
+  GP10: ["driver.IN1"], GP11: ["driver.IN2"], GP12: ["driver.IN3"], GP13: ["driver.EN"], GP14: ["driver.nFT"],
+  GP18: ["motor.HA", "rHA.1"], GP19: ["motor.HB", "rHB.1"], GP20: ["motor.HC", "rHC.1"], GP26: ["pot26.W"],
+});
+has("esc", { GP16: ["esc.SIG"], GP26: ["pot26.W"], "(dc.+,esc.BAT+)": ["dc.+", "esc.BAT+"] });
