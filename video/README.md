@@ -24,6 +24,7 @@ node video/circuit.mjs ch04-1             # 대본에 필요한 실습 정보: �
 node video/text.mjs ch04-1                # 대본을 글로 읽기
 node video/produce.mjs --rehearse ch04-1  # 페이지 빌드, 예행연습, 음성, 발음 검사
 node video/produce.mjs ch04-1             # 녹화, 시간 재기, 유튜브 설명까지. 결과는 video/out/pack
+node video/produce.mjs --resume ch04-1    # 녹화가 도중에 멈췄을 때. 이미 녹화한 영상은 건너뛴다
 ```
 
 `produce.mjs`는 `check.mjs`(설명하지 않은 이름, 문체), `make.mjs`(녹화), `listen.mjs`(발음), `measure.py`(싱크),

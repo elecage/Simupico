@@ -26,7 +26,7 @@ function overlay({ bar, steps }) {
     #vid .ptr { position: absolute; left: 0; top: 0; width: 30px; height: 30px; filter: drop-shadow(0 1px 2px #0007); }
     #vid .rip { position: absolute; width: 44px; height: 44px; margin: -22px; border-radius: 50%; border: 4px solid #f59e0b; animation: rip .5s ease-out forwards; }
     @keyframes rip { from { transform: scale(.2); opacity: 1 } to { transform: scale(1.2); opacity: 0 } }
-    #vid .ring { position: absolute; border: 4px solid #f59e0b; border-radius: 10px; box-shadow: 0 0 0 4px #f59e0b44; animation: ring 1s ease-in-out infinite alternate; }
+    #vid .ring { position: absolute; box-sizing: border-box; border: 4px solid #f59e0b; border-radius: 10px; box-shadow: 0 0 0 4px #f59e0b44; animation: ring 1s ease-in-out infinite alternate; }
     @keyframes ring { to { box-shadow: 0 0 0 10px #f59e0b22 } }
     #vid .card { position: absolute; left: 190px; top: 84px; width: 610px; box-sizing: border-box; padding: 20px 26px 22px; border-radius: 16px; background: #10231ff5; box-shadow: 0 12px 40px #0006; animation: in .25s ease-out; }
     @keyframes in { from { transform: translateY(14px); opacity: 0 } }
@@ -88,7 +88,7 @@ function overlay({ bar, steps }) {
       ring: (r) => {
         const el = q(".ring");
         el.hidden = !r;
-        if (r) Object.assign(el.style, { left: `${r.x - 6}px`, top: `${r.y - 6}px`, width: `${r.width + 4}px`, height: `${r.height + 4}px` });
+        if (r) Object.assign(el.style, { left: `${r.x - 6}px`, top: `${r.y - 6}px`, width: `${r.width + 12}px`, height: `${r.height + 12}px` });
       },
     };
     window.vid.step(null);
@@ -192,6 +192,22 @@ export class Studio {
     await this.#down();
     await sleep(ms);
     await this.page.mouse.up();
+  }
+
+  /** Holds a push button down until release(); a program sees it for at least a tenth of a second. */
+  async press(name) {
+    await this.hover(this.page.locator(`[data-id="${this.ids[name]}"] [data-action="press"]`));
+    await this.#down();
+    await new Promise((r) => setTimeout(r, 150));
+  }
+  async release() {
+    await this.page.mouse.up();
+    await new Promise((r) => setTimeout(r, 150));
+  }
+  async tap(name, ms = 250) {
+    await this.press(name);
+    await sleep(ms);
+    await this.release();
   }
 
   /** Turns a wire's end, a knob or a slider: from one place to another with the button down. */
@@ -379,14 +395,16 @@ export class Studio {
   async ringText(text) {
     await this.#vid("ring", await this.textAt(text));
   }
-  /** Selects a text with the mouse and types another in its place. */
+  /** Clicks before a text, selects exactly it, and types another in its place. */
   async replace(text, by) {
     const r = await this.textAt(text);
     const y = r.y + r.height / 2;
-    await this.glide(r.x + 0.5, y);
-    await this.#down();
-    await this.glide(r.x + r.width + 0.5, y, 450);
-    await this.page.mouse.up();
+    await this.clickAt(r.x + 0.5, y);
+    // Not a drag: near the edge of the editor it scrolls, and takes in more than the text.
+    for (const _ of text) {
+      await this.page.keyboard.press("Shift+ArrowRight");
+      await sleep(450 / text.length);
+    }
     await sleep(250);
     if (by) await this.type(by, 90);
     else await this.page.keyboard.press("Backspace");

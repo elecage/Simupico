@@ -1,5 +1,6 @@
-// node video/produce.mjs [--rehearse] <script> [...]: from scripts to files to hand over.
+// node video/produce.mjs [--rehearse|--resume] <script> [...]: from scripts to files to hand over.
 // --rehearse stops before the filming, which takes as long as the videos last (two at a time).
+// --resume films only what has no video newer than its script, after a take that failed.
 import { spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
@@ -27,8 +28,8 @@ const make = (n, more) => new Promise((done, fail) => {
   p.on("exit", (code) => (code ? fail(new Error(`${n} failed (see above; the screen at that step is ${n}.failed.png in ${OUT})`)) : done()));
 });
 /** Two browsers at a time: more would drop frames. */
-const inPairs = async (more) => {
-  for (let i = 0; i < names.length; i += 2) await Promise.all(names.slice(i, i + 2).map((n) => make(n, more)));
+const inPairs = async (more, list = names) => {
+  for (let i = 0; i < list.length; i += 2) await Promise.all(list.slice(i, i + 2).map((n) => make(n, more)));
 };
 
 run("npm", ["run", "--silent", "build"], { cwd: web });
@@ -43,7 +44,9 @@ try {
   run("node", [path.join(here, "make.mjs"), ...names], { env: { VOICE_ONLY: "1" } });
   run("node", [path.join(here, "listen.mjs"), ...names], { env: { LIKE: process.env.LIKE ?? "0.75" } });
   if (!rehearse) {
-    await inPairs({});
+    const time = (f) => fs.statSync(f, { throwIfNoEntry: false })?.mtimeMs ?? 0;
+    const filmed = (n) => process.argv.includes("--resume") && time(path.join(OUT, `${n}.mp4`)) > time(path.join(here, "scripts", `${n}.mjs`));
+    await inPairs({}, names.filter((n) => !filmed(n)));
     const measured = spawnSync(PYTHON, [path.join(here, "measure.py"), ...names.map((n) => path.join(OUT, n))], { stdio: "inherit", env });
     run("node", [path.join(here, "youtube.mjs"), ...names]);
     const pack = path.join(OUT, "pack");
