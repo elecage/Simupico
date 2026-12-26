@@ -44,6 +44,7 @@ test("wires two pins by tapping, and takes the wire out", async ({ page }) => {
   const before = await wires.count();
   await tapPin("bb1", "a5");
   await expect(page.getByTestId("sheet")).toContainText("bb1.a5에서 전선을 뺍니다");
+  await expect(page.locator(".wiring-hint")).toBeHidden();
   await page.waitForTimeout(400);
   await tapPin("bb1", "a9");
   await expect(wires).toHaveCount(before + 1);

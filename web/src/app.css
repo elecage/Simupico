@@ -150,4 +150,6 @@ dialog.book header, .add-part header { display: flex; justify-content: space-bet
 
 /* Fingers: the canvas works out what a tap means; pins and wires do not catch it. */
 .narrow :is(.pin, .wire, .wire-hit, .wire-end, .wire-handle) { pointer-events: none; }
+/* The sheet at the bottom says what to tap. */
+.narrow .wiring-hint { display: none; }
 .file-btn { display: inline-flex; align-items: center; }
