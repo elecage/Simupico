@@ -54,7 +54,7 @@ impl Capacitor {
     /// Where it is heading and how fast (V, s), if it is charged over
     /// something at all.
     fn goal(&self) -> Option<(f64, Seconds)> {
-        (self.b < -1e-9).then(|| (-self.a / self.b, -self.farads / self.b))
+        (self.b < -1e-9).then_some((-self.a / self.b, -self.farads / self.b))
     }
 
     pub fn advance(&mut self, now: Seconds) {
