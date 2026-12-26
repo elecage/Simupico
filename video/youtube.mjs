@@ -51,7 +51,11 @@ export function chapters(script, srt) {
     i += said.length;
   }
   const kept = [];
-  for (const c of out) if (!kept.length || c.at - kept.at(-1).at >= 10) kept.push(c);
+  for (const c of out) {
+    // A part too short for YouTube gives way to the next one (the first must stay).
+    if (kept.length > 1 && c.at - kept.at(-1).at < 10) kept.pop();
+    if (!kept.length || c.at - kept.at(-1).at >= 10) kept.push(c);
+  }
   if (kept.length < 3) throw new Error("fewer than three parts");
   return kept;
 }
