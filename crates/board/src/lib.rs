@@ -487,8 +487,8 @@ impl Board {
             FN_SIO => on(p.oe).then(|| on(p.out)),
             FN_PWM => self.pwm[pin].map(|w| w.level).or(Some(false)),
             // An idle transmit line is high; the bytes go by themselves.
-            FN_UART if pin % 4 == 0 => Some(true),
-            FN_UART_AUX if pin % 4 == 2 => Some(true),
+            FN_UART if pin & 3 == 0 => Some(true),
+            FN_UART_AUX if pin & 3 == 2 => Some(true),
             _ => None,
         };
         match (output, on(p.pull_up), on(p.pull_down)) {

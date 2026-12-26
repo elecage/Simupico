@@ -22,6 +22,9 @@
 static char heap[440 * 1024] __attribute__((aligned(16)));
 #define STACK_LIMIT (40 * 1024)
 
+extern bool sim_flash_slow;
+void sim_time_zero(void);
+
 int sim_reset_cause = SIM_RESET_PWRON;
 static uint32_t random_state = 0x2350;
 
@@ -167,7 +170,9 @@ static void write_boot_files(void) {
     }
 }
 
-void EMSCRIPTEN_KEEPALIVE sim_main(int cause, uint32_t seed) {
+// `program`, if not empty, runs once after boot.py in place of main.py and
+// then gives way to the prompt, as when an editor runs a file on the board.
+void EMSCRIPTEN_KEEPALIVE sim_main(int cause, uint32_t seed, const char *program) {
     int here;
     stack_top = (void *)(((uintptr_t)&here + 63) & ~15);
     sim_reset_cause = cause;
@@ -189,9 +194,20 @@ void EMSCRIPTEN_KEEPALIVE sim_main(int cause, uint32_t seed) {
         // Formatting the simulated flash and copying the project in is not part
         // of the board's life, so it takes no time.
         pyexec_frozen_module("_boot.py", false);
-        write_boot_files();
+        if (!sim_flash_slow) {
+            write_boot_files();
+            sim_flash_slow = true;
+            sim_time_zero();
+        }
 
         int ret = pyexec_file_if_exists("boot.py");
+        if (*program) {
+            if (!(ret & PYEXEC_FORCED_EXIT)) {
+                pyexec_file_if_exists(program);
+            }
+            program = "";
+            ret = 0;
+        }
         if (!(ret & PYEXEC_FORCED_EXIT)) {
             if (pyexec_mode_kind == PYEXEC_MODE_FRIENDLY_REPL && ret != 0) {
                 ret = pyexec_file_if_exists("main.py");

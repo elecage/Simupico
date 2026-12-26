@@ -83,3 +83,14 @@ with open("/d/a.txt", "w") as f:
 print(open("/d/a.txt").read(), sorted(os.listdir("/")))`);
     assert.equal(text, "가나다 ['d', 'main.py']\n");
 });
+
+test("SystemExit ends the program at the prompt", async () => {
+    const { text, end } = await go("print(1)\nraise SystemExit");
+    assert.equal(text, "1\n");
+    assert.equal(end, "prompt");
+});
+
+test("loops inside C take time too", async () => {
+    const { text } = await go("import time\nt = time.ticks_us()\nsum(range(2000))\nprint(time.ticks_diff(time.ticks_us(), t) > 100)");
+    assert.equal(text, "True\n");
+});

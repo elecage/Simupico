@@ -1,0 +1,41 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+          targets: wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo fmt --all --check
+      - run: cargo clippy --workspace --all-targets -- -D warnings
+      - run: cargo test --workspace
+      - run: cargo install wasm-bindgen-cli --version 0.2.130 --locked
+      - run: npm run board
+      - uses: actions/cache@v4
+        with:
+          path: ~/emsdk
+          key: emsdk-7.0.5-${{ runner.os }}
+      - name: Install Emscripten
+        run: |
+          [ -d ~/emsdk ] || git clone --depth 1 https://github.com/emscripten-core/emsdk ~/emsdk
+          ~/emsdk/emsdk install 7.0.5
+          ~/emsdk/emsdk activate 7.0.5
+      - run: port/fetch.sh
+      - name: Build MicroPython
+        run: |
+          source ~/emsdk/emsdk_env.sh
+          npm run port -- -j4
+      - run: npm test

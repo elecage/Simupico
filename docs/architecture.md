@@ -8,10 +8,12 @@
 | 인터프리터, 표준 모듈 | MicroPython v1.29.0 | 같은 소스를 WebAssembly로 빌드 |
 | `machine` 모듈 | `ports/rp2/machine_*.c` | 같은 소스 |
 | pico-sdk | 레지스터를 직접 다룸 | `port/simsdk.h`, `port/sim.c` |
-| 핀 바깥 | 실제 회로 | 보드 모델 (`port/simhost.h`의 함수) |
+| 핀 바깥 | 실제 회로 | `crates/board`와 Simucleo의 회로 엔진 `crates/circuit` |
+
+두 WebAssembly 모듈은 `host/board-host.mjs`가 잇습니다. 함수 목록은 `port/simhost.h`에 있습니다.
 
 원본에서 고친 곳은 `port/patches/`에 모아 둡니다. 명령 수 세기, `machine.mem32`, 소프트웨어 I2C, UART의 데이터 레지스터,
-`@micropython.native`입니다.
+`@micropython.native`, C 안에서 도는 반복의 시간입니다.
 
 ## 시간
 

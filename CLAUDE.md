@@ -1,0 +1,22 @@
+# Simupico
+
+라즈베리 파이 피코 2 W 웹 시뮬레이터. MicroPython 원본을 WebAssembly로 빌드해 가상 하드웨어 위에서 돌린다.
+구조는 docs/architecture.md, 할 일은 docs/plan.md.
+
+## 빌드 순서
+
+1. `port/fetch.sh` — MicroPython v1.29.0을 `port/upstream`에 받고 `port/patches`를 적용한다.
+2. `npm run port -- -j4` — `emcc`가 PATH에 있어야 한다. qstr이나 설정을 크게 바꾼 뒤 이상하면 `port/build`를 지우고 다시 한다.
+3. `npm run board` — `crates/`를 고친 뒤마다. wasm-bindgen-cli는 0.2.130이어야 한다.
+4. `npm test`
+
+`port/upstream`, `port/build`, `crates/board/pkg`, `target`은 커밋하지 않는다.
+
+## 규칙
+
+- 원본을 고쳤으면 `git -C port/upstream diff -- py extmod ports > port/patches/simulator.patch`로 패치를 갱신한다.
+  고치는 곳은 되도록 적게 두고, 하드웨어 동작은 `port/sim.c`와 `crates/board`에 둔다.
+- `crates/circuit`은 Simucleo의 회로 엔진이다. 핀 이름만 `GPn`으로 다르다.
+- 실물과 다르게 동작하느니 "지원하지 않음" 오류를 낸다. 확인하지 않은 수치는 문서에 추정이라고 적는다.
+- 문서는 한국어, 코드 주석과 커밋 메시지는 영어로 쓴다.
+- 교재 「라즈베리파이 피코 2W 레이드」의 원고와 저장소는 비공개다. 본문과 예제 코드를 저자 허락 없이 옮기지 않는다.

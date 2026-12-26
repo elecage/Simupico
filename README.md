@@ -4,7 +4,7 @@
 실습하는 것을 목표로 만들고 있습니다. 화면과 회로 엔진은 [Simucleo](https://github.com/elecage/Simucleo)에서 가져오고,
 실험은 「라즈베리파이 피코 2W 레이드」를 따라갑니다.
 
-아직 개발 초기라 화면이 없습니다. 지금은 명령줄에서 프로그램을 돌려 볼 수 있습니다.
+아직 개발 초기라 화면이 없습니다. 지금은 명령줄에서 프로그램을 돌려 볼 수 있습니다. 앞으로 만들 것은 [docs/plan.md](docs/plan.md)에 있습니다.
 
 ## 어떻게 동작하나
 
@@ -14,7 +14,7 @@ RP2350의 기계어를 흉내 내지 않습니다. 실제 보드에 올리는 Mi
 
 ## 빌드
 
-Emscripten과 Python 3, Node.js 22 이상이 필요합니다.
+Emscripten, Rust(wasm32-unknown-unknown), wasm-bindgen-cli 0.2.130, Python 3, Node.js 22 이상이 필요합니다.
 
 ```bash
 port/fetch.sh
@@ -22,6 +22,10 @@ port/fetch.sh
 
 ```bash
 make -C port -j4
+```
+
+```bash
+npm run board
 ```
 
 ```bash

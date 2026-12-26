@@ -169,8 +169,14 @@ static mp_obj_t rp2_flash_make_new(const mp_obj_type_t *type, size_t n_args, siz
     return MP_OBJ_FROM_PTR(self);
 }
 
+// Clear while the project is copied in, which is not part of the board's life.
+bool sim_flash_slow;
+
 static void flash_erase(uint32_t at, size_t len) {
     memset(sim_flash + at, 0xff, len);
+    if (!sim_flash_slow) {
+        return;
+    }
     sim_spend_ns((uint64_t)(len / FLASH_SECTOR_SIZE) * 45000000);    // 45 ms per sector
 }
 
@@ -178,6 +184,9 @@ static void flash_program(uint32_t at, const uint8_t *src, size_t len) {
     // Programming can only clear bits.
     for (size_t i = 0; i < len; ++i) {
         sim_flash[at + i] &= src[i];
+    }
+    if (!sim_flash_slow) {
+        return;
     }
     sim_spend_ns((uint64_t)((len + FLASH_PAGE_SIZE - 1) / FLASH_PAGE_SIZE) * 400000);
 }

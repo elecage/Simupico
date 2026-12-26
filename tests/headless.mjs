@@ -48,9 +48,9 @@ const bytes = (data) => (typeof data === "string" ? new TextEncoder().encode(dat
 
 /**
  * `wires` are pairs like ["mcu.GP15", "r1.1"], `parts` maps ids to
- * [kind, properties], `script` holds things to do at a time in ms.
+ * [kind, properties], `program` runs once, `script` holds things to do at a time in ms.
  */
-export async function run(files, { seconds = 5, parts = {}, wires = [], script = [] } = {}) {
+export async function run(files, { seconds = 5, parts = {}, wires = [], script = [], program = "main.py" } = {}) {
     const board = new Board();
     const pin = (s) => ({ part: s.slice(0, s.indexOf(".")), pin: s.slice(s.indexOf(".") + 1) });
     const circuit = {
@@ -67,7 +67,7 @@ export async function run(files, { seconds = 5, parts = {}, wires = [], script =
     const started = performance.now();
     let failure;
     host.module
-        .ccall("sim_main", null, ["number", "number"], [1, 12345], { async: true })
+        .ccall("sim_main", null, ["number", "number", "string"], [1, 12345, program], { async: true })
         .catch((e) => {
             failure = e;
             host.finish("crash");

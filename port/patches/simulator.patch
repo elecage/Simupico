@@ -153,6 +153,20 @@ index 263f456..44ceaaf 100644
      #if MICROPY_EMIT_NATIVE
      } else if (attr == MP_QSTR_native) {
          *emit_options = MP_EMIT_OPT_NATIVE_PYTHON;
+diff --git a/py/runtime.c b/py/runtime.c
+index dcfb968..7d5bff2 100644
+--- a/py/runtime.c
++++ b/py/runtime.c
+@@ -1390,6 +1390,9 @@ mp_obj_t mp_iternext_allow_raise(mp_obj_t o_in) {
+ // may raise other exceptions
+ mp_obj_t mp_iternext(mp_obj_t o_in) {
+     mp_cstack_check(); // enumerate, filter, map and zip can recursively call mp_iternext
++    #ifdef MICROPY_VM_HOOK_OP
++    MICROPY_VM_HOOK_OP // a step of a loop in C, such as sum()
++    #endif
+     const mp_obj_type_t *type = mp_obj_get_type(o_in);
+     if (TYPE_HAS_ITERNEXT(type)) {
+         MP_STATE_THREAD(stop_iteration_arg) = MP_OBJ_NULL;
 diff --git a/py/vm.c b/py/vm.c
 index ed0ddd6..14e9c34 100644
 --- a/py/vm.c

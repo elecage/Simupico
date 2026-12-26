@@ -48,6 +48,14 @@ uint64_t sim_time_us(void) {
     return sim_time_ns() / 1000;
 }
 
+// The board's life starts now.
+void sim_time_zero(void) {
+    base_ns = 0;
+    sim_ops = 0;
+    sim_ops_due = 0;
+    yield_at = 0;
+}
+
 /* Alarms (machine.Timer) --------------------------------------------------- */
 
 #define MAX_ALARMS 16
