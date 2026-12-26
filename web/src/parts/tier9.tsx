@@ -175,7 +175,7 @@ const DRV_LABEL: Record<string, string> = {
   MS3: t("MS3 / M2 (마이크로스텝, 풀다운)"),
   RST: t("RST (Low = 리셋, 떠 있음: SLP에 연결)"),
   SLP: t("SLP (Low = 절전, 보드에서 풀업)"),
-  STEP: t("STEP (상승 에지마다 한 마이크로스텝)"),
+  STEP: t("STEP (상승 엣지마다 한 마이크로스텝)"),
   DIR: t("DIR (회전 방향)"),
   VMOT: t("VMOT (모터 전원 8–35 V)"),
   GND: t("GND (모터 전원)"),
@@ -438,7 +438,7 @@ export const bldcHall: PartDef = {
   name: t("BLDC 모터 (홀 센서)"),
   category: "actuator",
   description:
-    t("3상 BLDC 모터(42BLY 계열, 4극쌍, 12 V에서 약 3300 rpm)와 홀 센서 세 개. 홀 A·B·C(코드 = C B A 비트)가 회전자가 여섯 개의 60° 구간 중 어디 있는지 알려 줍니다: 101 → U+ W−, 001 → V+ W−, 011 → V+ U−, 010 → W+ U−, 110 → W+ V−, 100 → U+ V−. 펌웨어가 홀 인터럽트(EXTI, 양쪽 에지)마다 3상 브리지의 상 하나를 전원에, 하나를 GND에 연결하면(6스텝 정류) 다음 구간으로 끌려가며 돕니다. 표가 틀리거나 홀·상을 바꿔 연결하면 제자리에서 떨거나 멈춥니다. 홀 출력은 오픈 컬렉터라 핀의 풀업(GPIO_PULLUP)이나 10 kΩ 풀업이 필요합니다. U·V·W를 브리지의 OUTA·OUTB·OUTC에, VCC를 5V에."),
+    t("3상 BLDC 모터(42BLY 계열, 4극쌍, 12 V에서 약 3300 rpm)와 홀 센서 세 개. 홀 A·B·C(코드 = C B A 비트)가 회전자가 여섯 개의 60° 구간 중 어디 있는지 알려 줍니다: 101 → U+ W−, 001 → V+ W−, 011 → V+ U−, 010 → W+ U−, 110 → W+ V−, 100 → U+ V−. 펌웨어가 홀 인터럽트(EXTI, 양쪽 엣지)마다 3상 브리지의 상 하나를 전원에, 하나를 GND에 연결하면(6스텝 정류) 다음 구간으로 끌려가며 돕니다. 표가 틀리거나 홀·상을 바꿔 연결하면 제자리에서 떨거나 멈춥니다. 홀 출력은 오픈 컬렉터라 핀의 풀업(GPIO_PULLUP)이나 10 kΩ 풀업이 필요합니다. U·V·W를 브리지의 OUTA·OUTB·OUTC에, VCC를 5V에."),
   w: 10,
   h: 10,
   pins: BLDC_PINS.map(([id, , label], i) => ({ id, x: 1 + i, y: 10, label })),

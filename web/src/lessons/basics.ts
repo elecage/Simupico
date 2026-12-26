@@ -8,10 +8,10 @@ export const BASICS: Lesson[] = [
   {
     id: "ch04-1",
     title: t("LED 켜기"),
-    goal: t("GP15에 연결된 LED를 켜고, 프로그램이 끝난 뒤에도 켜진 채로 두세요."),
+    goal: t("GP15에 연결된 LED를 켜고, 프로그램이 종료된 뒤에도 켜진 상태를 유지하세요."),
     hints: [
-      t("GP15를 출력으로 쓰려면 Pin(15, Pin.OUT)으로 핀을 만듭니다."),
-      t("핀을 HIGH로 만들면 GP15에서 저항과 LED를 지나 GND로 전류가 흐릅니다. on()이나 value(1)을 씁니다."),
+      t("Pin(15, Pin.OUT)으로 GP15를 출력 모드로 설정합니다."),
+      t("HIGH를 출력하면 GP15에서 저항과 LED를 거쳐 GND로 전류가 흐릅니다. on()이나 value(1)을 호출합니다."),
     ],
     circuit: "led",
     code: `from machine import Pin\n\n${here}`,
@@ -26,10 +26,10 @@ export const BASICS: Lesson[] = [
   {
     id: "ch04-2",
     title: t("저항으로 밝기 줄이기"),
-    goal: t("코드는 그대로 두고 회로만 바꿔서 LED를 절반쯤의 밝기로 줄이세요. 침대 옆 표시등처럼 켜져 있지만 눈부시지 않게 만듭니다."),
+    goal: t("코드는 그대로 두고 전류 제한 저항만 변경해 LED의 밝기를 절반 정도로 줄이세요."),
     hints: [
-      t("회로에서 저항을 선택하고 속성에서 저항값을 바꿔 보세요. 저항이 커지면 전류가 줄어듭니다."),
-      t("빨간 LED에는 약 1.8 V가 걸립니다. 저항에 남는 전압은 약 1.5 V이고, 전류는 1.5 V ÷ 저항값입니다."),
+      t("회로에서 저항을 선택하고 속성에서 저항값을 변경해 보세요. 저항값이 커지면 전류가 감소합니다."),
+      t("빨간 LED의 순방향 전압은 약 1.8 V입니다. 저항에 걸리는 전압은 약 1.5 V이고, 전류는 1.5 V ÷ 저항값입니다."),
     ],
     circuit: "led",
     code: "from machine import Pin\n\nled = Pin(15, Pin.OUT)\nled.on()\n",
@@ -49,7 +49,7 @@ export const BASICS: Lesson[] = [
         label: t("PWM으로 줄이지 않았다"),
         test: (r) => {
           const v = r.brightness("led15").slice(100);
-          return Math.max(...v) - Math.min(...v) < 0.02 && !/PWM/.test(r.source) ? null : t("이번에는 저항값으로 줄여 보세요. PWM은 9장에서 씁니다.");
+          return Math.max(...v) - Math.min(...v) < 0.02 && !/PWM/.test(r.source) ? null : t("이번에는 저항값으로 줄여 보세요. PWM은 9장에서 다룹니다.");
         },
       },
     ],
@@ -57,9 +57,9 @@ export const BASICS: Lesson[] = [
   // ------------------------------------------------------------------ 5
   {
     id: "ch05-1",
-    title: t("심장 박동 표시등"),
-    goal: t("GP15의 LED를 심장이 뛰듯 깜빡이세요. 0.1초 켜고, 0.1초 끄고, 다시 0.1초 켠 다음 0.7초 쉽니다. 한 번에 1초이고 계속 반복합니다."),
-    hints: [t("켜고 끄는 순서를 그대로 네 줄로 옮긴 뒤 while True: 안에 넣습니다."), t("0.1초는 time.sleep(0.1)이나 time.sleep_ms(100)입니다.")],
+    title: t("하트비트 LED"),
+    goal: t("GP15의 LED를 하트비트 패턴으로 점멸하세요. 0.1초 켜고, 0.1초 끄고, 다시 0.1초 켠 다음 0.7초 동안 끕니다. 이 패턴을 1초 주기로 반복합니다."),
+    hints: [t("켜기와 끄기, 지연을 순서대로 while True: 무한 루프 안에 작성합니다."), t("0.1초는 time.sleep(0.1)이나 time.sleep_ms(100)입니다.")],
     circuit: "leds",
     code: `${START_PIN}led = Pin(15, Pin.OUT)\n\nwhile True:\n    led.on()\n    time.sleep(0.5)\n    led.off()\n    time.sleep(0.5)\n`,
     seconds: 6,
@@ -76,11 +76,11 @@ export const BASICS: Lesson[] = [
         },
       },
       {
-        label: t("두 번 뛰고 0.7초 쉰다"),
+        label: t("두 번 점멸한 뒤 0.7초 꺼져 있다"),
         test: (r) => {
           const p = whole(r, "led15");
           const gaps = p.slice(1).map((x, i) => x.from - p[i].to);
-          if (gaps.length < 6) return t("켜진 횟수가 모자랍니다: {n}번", { n: p.length });
+          if (gaps.length < 6) return t("켜진 횟수가 부족합니다: {n}번", { n: p.length });
           const short = gaps.filter((_, i) => i % 2 === 0);
           const pause = gaps.filter((_, i) => i % 2 === 1);
           const ok = (v: number[], ms: number) => v.every((x) => Math.abs(x - ms) <= 40);
@@ -91,11 +91,11 @@ export const BASICS: Lesson[] = [
   },
   {
     id: "ch05-2",
-    title: t("왔다 갔다 하는 불빛"),
-    goal: t("LED 네 개를 GP12, 13, 14, 15, 14, 13, 12 순서로 하나씩 켜서 불빛이 왕복하게 만드세요. 한 칸에 0.1~0.3초씩 머뭅니다."),
+    title: t("LED 왕복 점등"),
+    goal: t("LED 네 개를 GP12, 13, 14, 15, 14, 13, 12 순서로 하나씩 점등해 왕복시키세요. LED 하나의 점등 시간은 0.1~0.3초입니다."),
     hints: [
-      t("핀 네 개를 리스트에 담으면 번호로 선택할 수 있습니다: leds = [Pin(n, Pin.OUT) for n in (12, 13, 14, 15)]"),
-      t("켤 순서도 리스트로 적습니다: 0, 1, 2, 3, 2, 1. 끝에서 같은 LED를 두 번 켜지 않게 여섯 칸입니다."),
+      t("Pin 객체 네 개를 리스트에 저장하면 인덱스로 접근할 수 있습니다: leds = [Pin(n, Pin.OUT) for n in (12, 13, 14, 15)]"),
+      t("점등 순서도 인덱스의 리스트로 작성합니다: 0, 1, 2, 3, 2, 1. 양 끝의 LED가 연속으로 두 번 켜지지 않도록 요소는 여섯 개입니다."),
     ],
     circuit: "leds",
     code: `${START_PIN}leds = [Pin(n, Pin.OUT) for n in (12, 13, 14, 15)]\n\n${here}`,
@@ -121,7 +121,7 @@ export const BASICS: Lesson[] = [
         },
       },
       {
-        label: t("한 칸에 0.1~0.3초 머문다"),
+        label: t("LED마다 0.1~0.3초 동안 켜진다"),
         test: (r) => {
           const p = [12, 13, 14, 15].flatMap((n) => whole(r, `led${n}`));
           const bad = p.find((x) => long(x) < 80 || long(x) > 330);
@@ -133,11 +133,11 @@ export const BASICS: Lesson[] = [
   },
   {
     id: "ch05-3",
-    title: t("박자가 다른 두 LED"),
-    goal: t("GP12의 LED는 0.3초마다, GP15의 LED는 0.5초마다 켜짐과 꺼짐을 바꾸세요. 두 LED가 서로를 기다리게 하면 안 됩니다."),
+    title: t("주기가 다른 두 LED"),
+    goal: t("GP12의 LED는 0.3초마다, GP15의 LED는 0.5초마다 출력을 반전하세요. 한 LED의 지연이 다른 LED의 주기에 영향을 주면 안 됩니다."),
     hints: [
-      t("sleep(0.3)으로 기다리는 동안에는 다른 일을 못 합니다. time.ticks_ms()로 지금 시각을 보고, 바꿀 때가 된 LED만 바꿉니다."),
-      t("LED마다 '마지막으로 바꾼 시각'을 따로 둡니다. time.ticks_diff(now, last)가 300을 넘으면 바꾸고 last에 300을 더합니다."),
+      t("sleep(0.3)은 블로킹 함수라서 실행 중에 다른 작업을 처리하지 못합니다. time.ticks_ms()로 경과 시간을 확인하고, 주기가 지난 LED만 반전합니다."),
+      t("LED마다 마지막으로 반전한 시각을 변수에 저장합니다. time.ticks_diff(now, last)가 300 이상이면 반전하고 last에 300을 더합니다."),
     ],
     circuit: "leds",
     code: `${START_PIN}a = Pin(12, Pin.OUT)    # 0.3 s\nb = Pin(15, Pin.OUT)    # 0.5 s\n\n${here}`,
@@ -145,10 +145,10 @@ export const BASICS: Lesson[] = [
     script: [],
     needs: ["led12", "led15"],
     checks: [["led12", 300], ["led15", 500]].map(([id, ms]) => ({
-      label: t("{part|이/가} {n}초마다 바뀐다", { part: id, n: s(Number(ms)) }),
+      label: t("{part|이/가} {n}초마다 반전된다", { part: id, n: s(Number(ms)) }),
       test: (r: Rec) => {
         const p = whole(r, String(id));
-        if (p.length < 4) return t("켜진 횟수가 모자랍니다: {n}번", { n: p.length });
+        if (p.length < 4) return t("켜진 횟수가 부족합니다: {n}번", { n: p.length });
         const changes = p.flatMap((x) => [x.from, x.to]);
         const gaps = changes.slice(1).map((x, i) => x - changes[i]);
         const bad = gaps.findIndex((g) => Math.abs(g - Number(ms)) > 40);
@@ -159,9 +159,9 @@ export const BASICS: Lesson[] = [
   // ------------------------------------------------------------------ 6
   {
     id: "ch06-1",
-    title: t("누르는 동안만"),
-    goal: t("GP17의 버튼을 누르고 있는 동안만 GP15의 LED를 켜세요. 손을 떼면 바로 꺼집니다."),
-    hints: [t("내부 풀업을 쓰므로 누르지 않으면 1, 누르면 0입니다."), t("반복문 안에서 led.value(...)에 버튼 값을 뒤집어 넣습니다. not이나 1 - 값으로 뒤집습니다.")],
+    title: t("버튼을 누르는 동안 LED 켜기"),
+    goal: t("GP17의 버튼을 누르고 있는 동안만 GP15의 LED를 켜세요. 버튼을 떼면 바로 꺼집니다."),
+    hints: [t("내장 풀업 저항을 사용하는 액티브 로우 회로입니다. 누르지 않으면 1, 누르면 0입니다."), t("무한 루프 안에서 버튼의 값을 논리 반전해 led.value(...)에 전달합니다. not이나 1 - 값으로 반전합니다.")],
     circuit: "button",
     code: `${LED_BUTTON}${here}`,
     seconds: 5,
@@ -174,11 +174,11 @@ export const BASICS: Lesson[] = [
   },
   {
     id: "ch06-2",
-    title: t("스탠드 스위치"),
-    goal: t("버튼을 한 번 누르면 LED가 켜지고, 다시 누르면 꺼지게 하세요. 오래 누르고 있어도 한 번만 바뀌어야 합니다."),
+    title: t("버튼 토글 스위치"),
+    goal: t("버튼을 한 번 누르면 LED가 켜지고, 다시 누르면 꺼지게 하세요. 길게 누르고 있어도 한 번만 반전되어야 합니다."),
     hints: [
-      t("'눌려 있는가'가 아니라 '방금 눌렸는가'를 찾습니다. 앞에서 읽은 값이 1이고 지금 읽은 값이 0이면 방금 눌린 것입니다."),
-      t("실제 버튼은 누르는 순간 몇 ms 동안 튑니다. 눌린 것을 본 뒤 20 ms쯤 쉬면 여러 번 세지 않습니다."),
+      t("버튼의 레벨이 아니라 하강 엣지를 검출합니다. 이전 상태가 1이고 현재 상태가 0이면 하강 엣지, 즉 버튼을 누른 순간입니다."),
+      t("실제 버튼은 누르는 순간 몇 ms 동안 채터링이 발생합니다. 엣지를 검출한 뒤 20 ms 정도 지연해 디바운싱합니다."),
     ],
     circuit: "button",
     code: `${LED_BUTTON}${here}`,
@@ -187,17 +187,17 @@ export const BASICS: Lesson[] = [
     needs: ["led15"],
     checks: [
       { label: t("누르면 켜지고 다시 누르면 꺼진다"), test: (r) => during("led15", false, [[300, 980], [2150, 2980]])(r) ?? during("led15", true, [[1100, 1980]])(r) },
-      { label: t("오래 눌러도 한 번만 바뀐다"), test: during("led15", true, [[3100, 5450]]) },
-      { label: t("짧게 눌러도 놓치지 않는다"), test: (r) => during("led15", true, [[5300, 5450]])(r) ?? during("led15", false, [[5650, 7000]])(r) },
+      { label: t("길게 눌러도 한 번만 반전된다"), test: during("led15", true, [[3100, 5450]]) },
+      { label: t("짧은 입력도 검출한다"), test: (r) => during("led15", true, [[5300, 5450]])(r) ?? during("led15", false, [[5650, 7000]])(r) },
     ],
   },
   {
     id: "ch06-3",
-    title: t("길게 눌러야 켜지는 전원 버튼"),
-    goal: t("버튼을 1초 이상 누르고 있으면 LED를 켜고, 켜진 뒤에는 짧게 눌러 끄세요. 꺼져 있을 때 짧게 누르면 아무 일도 없어야 합니다."),
+    title: t("길게 누르는 전원 버튼"),
+    goal: t("버튼을 1초 이상 누르고 있으면 LED를 켜고, 켜진 뒤에는 짧게 눌러 끄세요. 꺼진 상태에서 짧게 누르면 켜지지 않아야 합니다."),
     hints: [
-      t("눌리기 시작한 시각을 time.ticks_ms()로 적어 두고, 눌린 채로 1000 ms가 지났는지 봅니다."),
-      t("길게 눌러 켠 바로 그 누름으로 다시 꺼지지 않게, 손을 뗄 때까지 기다립니다."),
+      t("버튼을 누른 시각을 time.ticks_ms()로 저장하고, 누르고 있는 동안 1000 ms가 경과했는지 확인합니다."),
+      t("길게 눌러 켠 입력으로 다시 꺼지지 않도록, 버튼을 뗄 때까지 대기합니다."),
     ],
     circuit: "button",
     code: `${LED_BUTTON}${here}`,
@@ -205,9 +205,9 @@ export const BASICS: Lesson[] = [
     script: [press(1000, 300), press(2000, 1800), press(5500, 200), press(6500, 400)],
     needs: ["led15"],
     checks: [
-      { label: t("꺼져 있을 때 짧게 누르면 그대로다"), test: during("led15", false, [[300, 2000]]) },
+      { label: t("꺼진 상태에서 짧게 누르면 켜지지 않는다"), test: during("led15", false, [[300, 2000]]) },
       { label: t("1초쯤 누르고 있으면 켜진다"), test: (r) => during("led15", false, [[2000, 2900]])(r) ?? during("led15", true, [[3200, 3750]])(r) },
-      { label: t("손을 떼도 켜져 있다"), test: during("led15", true, [[3850, 5450]]) },
+      { label: t("버튼을 떼도 켜진 상태를 유지한다"), test: during("led15", true, [[3850, 5450]]) },
       { label: t("켜진 뒤 짧게 누르면 꺼지고, 꺼진 채로 있다"), test: during("led15", false, [[5900, 8000]]) },
     ],
   },

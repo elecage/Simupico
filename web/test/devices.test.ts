@@ -155,7 +155,7 @@ const CASES: Record<string, Case> = {
   },
   "ch21-1": {
     right: [[TASKS("await asyncio.sleep(1)")]],
-    wrong: [[TASKS("import time; time.sleep(1)"), /박자가 흔들리지 않는다: /]],
+    wrong: [[TASKS("import time; time.sleep(1)"), /점멸 주기가 일정하다: /]],
   },
   "ch21-2": {
     right: [[CORES("shown = False\nwhile True:\n    led.toggle()\n    time.sleep(0.2)\n    if result is not None and not shown:\n        print(result)\n        shown = True\n")]],

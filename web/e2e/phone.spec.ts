@@ -44,7 +44,7 @@ test("wires two pins by tapping, and takes the wire out", async ({ page }) => {
   const wires = page.locator("[data-wire]");
   const before = await wires.count();
   await tapPin("bb1", "a5");
-  await expect(page.getByTestId("sheet")).toContainText("bb1.a5에서 전선을 뺍니다");
+  await expect(page.getByTestId("sheet")).toContainText("bb1.a5에서 점퍼선을 뺍니다");
   await expect(page.locator(".wiring-hint")).toBeHidden();
   await page.waitForTimeout(400);
   await tapPin("bb1", "a9");
@@ -74,12 +74,12 @@ test("a tap on a part in the breadboard selects it and draws no wire", async ({ 
     await page.waitForTimeout(400);
   }
   await expect(page.locator("[data-wire]")).toHaveCount(wires);
-  await expect(page.getByTestId("sheet")).not.toContainText("전선을 뺍니다");
+  await expect(page.getByTestId("sheet")).not.toContainText("점퍼선을 뺍니다");
 });
 
 test("an exercise has its own tab", async ({ page }) => {
   await page.goto("./?l=ch06-2");
-  await expect(page.locator(".lesson")).toContainText("스탠드 스위치");
+  await expect(page.locator(".lesson")).toContainText("버튼 토글 스위치");
   await page.getByRole("button", { name: "확인하기" }).tap();
   await expect(page.getByTestId("results").locator(".no").first()).toBeVisible({ timeout: 20_000 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBe(0);

@@ -53,11 +53,11 @@ const CASES: Record<string, Case> = {
   },
   "ch06-2": {
     right: [[`${PB}was = 1\nwhile True:\n    now = button.value()\n    if was and not now:\n        led.toggle()\n        time.sleep_ms(20)\n    was = now\n`], [`${PB}while True:\n    if not button.value():\n        led.toggle()\n        time.sleep_ms(20)\n        while not button.value():\n            pass\n        time.sleep_ms(20)\n`]],
-    wrong: [[`${PB}while True:\n    if not button.value():\n        led.toggle()\n        time.sleep(0.3)\n`, /한 번만 바뀐다/]],
+    wrong: [[`${PB}while True:\n    if not button.value():\n        led.toggle()\n        time.sleep(0.3)\n`, /한 번만 반전된다/]],
   },
   "ch06-3": {
     right: [[`${PB}while True:\n    if not button.value():\n        t0 = time.ticks_ms()\n        if led.value():\n            led.off()\n        else:\n            while not button.value():\n                if time.ticks_diff(time.ticks_ms(), t0) > 1000:\n                    led.on()\n        time.sleep_ms(20)\n        while not button.value():\n            time.sleep_ms(5)\n    time.sleep_ms(5)\n`]],
-    wrong: [[`${PB}was = 1\nwhile True:\n    now = button.value()\n    if was and not now:\n        led.toggle()\n        time.sleep_ms(20)\n    was = now\n`, /짧게 누르면 그대로다/]],
+    wrong: [[`${PB}was = 1\nwhile True:\n    now = button.value()\n    if was and not now:\n        led.toggle()\n        time.sleep_ms(20)\n    was = now\n`, /짧게 누르면 켜지지 않는다/]],
   },
   "ch07-1": {
     right: [[`${PB}count = 0\ndef pressed(p):\n    global count\n    count += 1\nbutton.irq(handler=pressed, trigger=Pin.IRQ_FALLING)\nwhile True:\n    print("n", count)\n    time.sleep(1)\n`]],

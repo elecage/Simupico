@@ -19,7 +19,7 @@ test("an exercise: hints, a failed check, the answer, and what is remembered", a
   await page.getByRole("button", { name: "열기", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "프로젝트 열기" });
   await dialog.locator("summary", { hasText: "디지털 입력" }).click();
-  await dialog.getByRole("button", { name: /누르는 동안만/ }).click();
+  await dialog.getByRole("button", { name: /버튼을 누르는 동안/ }).click();
   await page.getByRole("button", { name: /힌트 보기/ }).click();
   await expect(page.locator(".lesson")).toContainText("누르면 0입니다");
   await check(page).click();
@@ -33,14 +33,14 @@ test("an exercise: hints, a failed check, the answer, and what is remembered", a
   await expect(page.locator(".passed")).toContainText("다 됐습니다", { timeout: 20_000 });
   await expect(runButton(page)).toBeEnabled();
   await page.waitForTimeout(800);
-  await page.getByRole("button", { name: /다음: 스탠드/ }).click();
-  await expect(page.locator(".lesson")).toContainText("오래 누르고 있어도");
+  await page.getByRole("button", { name: /다음: 버튼 토글/ }).click();
+  await expect(page.locator(".lesson")).toContainText("길게 누르고 있어도");
   await expect(page.locator(".lesson .done")).toHaveCount(0);
   // The dialog shows it as solved, and opens the answer again.
   await page.getByRole("button", { name: "열기", exact: true }).click();
   await expect(dialog.locator("summary", { hasText: "디지털 입력" })).toContainText("실습 1/3");
   await dialog.locator("summary", { hasText: "디지털 입력" }).click();
-  await dialog.getByRole("button", { name: /누르는 동안만/ }).click();
+  await dialog.getByRole("button", { name: /버튼을 누르는 동안/ }).click();
   await expect(page.locator(".cm-content")).toContainText("not button.value()");
 });
 

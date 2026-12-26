@@ -318,7 +318,7 @@ export function App() {
   const colors = (
     <div className="swatches">
       {WIRE_COLORS.map((c) => (
-        <button key={c} className={c === wireColor ? "swatch on" : "swatch"} style={{ background: c }} aria-label={t("새 전선 색 {color}", { color: c })} aria-pressed={c === wireColor} onClick={() => setWireColor(c)} />
+        <button key={c} className={c === wireColor ? "swatch on" : "swatch"} style={{ background: c }} aria-label={t("새 점퍼선 색 {color}", { color: c })} aria-pressed={c === wireColor} onClick={() => setWireColor(c)} />
       ))}
     </div>
   );
@@ -354,7 +354,7 @@ export function App() {
         <LangSelect />
       </header>
 
-      {!narrow && <aside className="library" aria-label={t("부품")}>{partList}<h3>{t("전선 색")}</h3>{colors}</aside>}
+      {!narrow && <aside className="library" aria-label={t("부품")}>{partList}<h3>{t("점퍼선 색")}</h3>{colors}</aside>}
 
       {(!narrow || view === "circuit") && (
         <main className={phoneEdit ? "editing" : undefined}>
@@ -406,14 +406,14 @@ export function App() {
             <div className="sheet" data-testid="sheet">
               {wireFrom ? (
                 <>
-                  <p>{t("{pin}에서 전선을 뺍니다. 연결할 핀을 누르세요.", { pin: `${wireFrom.part}.${wireFrom.pin}` })}</p>
+                  <p>{t("{pin}에서 점퍼선을 뺍니다. 연결할 핀을 누르세요.", { pin: `${wireFrom.part}.${wireFrom.pin}` })}</p>
                   {colors}
                   <button onClick={() => setWireFrom(null)}>{t("취소")}</button>
                 </>
               ) : selected ? (
                 inspector
               ) : (
-                <p>{wiring ? t("전선을 시작할 핀을 누르세요. 두 손가락으로 확대할 수 있습니다.") : t("부품이나 전선을 누르면 선택합니다. 선택한 부품은 끌어서 옮깁니다. 전선은 '배선'을 누르고 연결합니다.")}</p>
+                <p>{wiring ? t("점퍼선을 시작할 핀을 누르세요. 두 손가락으로 확대할 수 있습니다.") : t("부품이나 점퍼선을 누르면 선택합니다. 선택한 부품은 끌어서 옮깁니다. 점퍼선은 '배선'을 누르고 연결합니다.")}</p>
               )}
             </div>
           )}

@@ -292,7 +292,7 @@ export class Studio {
     const b = await this.page.getByLabel(name, { exact: true }).boundingBox();
     await this.glide(b.x - 30, b.y + b.height / 2);
   }
-  color = (c) => this.click(this.page.getByRole("button", { name: `새 전선 색 ${c}` }));
+  color = (c) => this.click(this.page.getByRole("button", { name: `새 점퍼선 색 ${c}` }));
   /** Clicks from pin to pin; `points` are bends, in breadboard steps from the first pin. */
   async wire(a, b, points = []) {
     const n = await this.#wires();

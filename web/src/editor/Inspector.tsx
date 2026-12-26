@@ -56,10 +56,10 @@ export function Inspector<P extends Project>({ project, setProject, selected, on
     const change = (v: Partial<typeof wire>) => setProject((p) => ({ ...p, wires: p.wires.map((w) => (w.id === wire.id ? { ...w, ...v } : w)) }));
     return (
       <>
-        <p><b>{t("전선")}</b> {wire.a.part}.{wire.a.pin} — {wire.b.part}.{wire.b.pin}</p>
+        <p><b>{t("점퍼선")}</b> {wire.a.part}.{wire.a.pin} — {wire.b.part}.{wire.b.pin}</p>
         <div className="swatches">
           {WIRE_COLORS.map((c) => (
-            <button key={c} className={c === wire.color ? "swatch on" : "swatch"} style={{ background: c }} aria-label={t("전선 색 {color}", { color: c })} onClick={() => change({ color: c })} />
+            <button key={c} className={c === wire.color ? "swatch on" : "swatch"} style={{ background: c }} aria-label={t("점퍼선 색 {color}", { color: c })} onClick={() => change({ color: c })} />
           ))}
         </div>
         {(wire.points?.length ?? 0) > 0 && <button onClick={() => change({ points: [] })}>{t("꺾는 점 모두 지우기")}</button>}

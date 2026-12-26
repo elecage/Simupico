@@ -20,7 +20,7 @@ Claude Code에서는 `/exercise-video ch04-2`처럼 스킬(`.claude/skills/exerc
 
 ```bash
 video/setup.sh                            # 처음 한 번: 음성과 발음 검사 모델, 파이썬을 video/.tools에
-node video/circuit.mjs ch04-1             # 대본에 필요한 실습 정보: 코드, 부품의 구멍, 전선
+node video/circuit.mjs ch04-1             # 대본에 필요한 실습 정보: 코드, 부품의 구멍, 점퍼선
 node video/text.mjs ch04-1                # 대본을 글로 읽기
 node video/produce.mjs --rehearse ch04-1  # 페이지 빌드, 예행연습, 음성, 발음 검사
 node video/produce.mjs ch04-1             # 녹화, 시간 재기, 유튜브 설명까지. 결과는 video/out/pack

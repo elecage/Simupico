@@ -157,11 +157,11 @@ export const PARTS: Record<string, string> = {
   "흔들림 Z": "Shake Z",
   "흔들기": "Shake",
   "LED 도트 매트릭스 (MAX7219)": "LED dot matrix (MAX7219)",
-  "MAX7219 + 8×8 빨간 LED (FC-16 모듈), count로 1–4개를 이어 붙입니다. CS를 Low로 하고 16비트 프레임(주소, 데이터)을 MSB부터 CLK 상승 에지마다 DIN으로 보낸 뒤 CS를 High로 하면 반영됩니다. 하드웨어 SPI(D13 SCK, D11 MOSI)든 GPIO 비트뱅잉이든 됩니다. 여러 개면 마지막 16×N비트가 남고, 먼저 보낸 프레임이 가장 먼 모듈(오른쪽)로 갑니다. 레지스터에서 밀려난 비트는 16클럭 뒤 DOUT으로 나오므로(CLK 하강 에지에서 바뀜), 따로 놓은 다른 모듈의 DIN을 DOUT에 연결하고 CLK·CS를 같이 연결해도 체인이 됩니다 — CS가 올라갈 때 모두 함께 반영됩니다. 레지스터: 0x1–0x8 줄(위부터, 비트 7이 왼쪽), 0x9 디코드, 0xA 밝기(0–15), 0xB 스캔 한도, 0xC 셧다운(처음엔 꺼져 있음, 1로 켬), 0xF 디스플레이 테스트. VCC는 5V.":
+  "MAX7219 + 8×8 빨간 LED (FC-16 모듈), count로 1–4개를 이어 붙입니다. CS를 Low로 하고 16비트 프레임(주소, 데이터)을 MSB부터 CLK 상승 엣지마다 DIN으로 보낸 뒤 CS를 High로 하면 반영됩니다. 하드웨어 SPI(D13 SCK, D11 MOSI)든 GPIO 비트뱅잉이든 됩니다. 여러 개면 마지막 16×N비트가 남고, 먼저 보낸 프레임이 가장 먼 모듈(오른쪽)로 갑니다. 레지스터에서 밀려난 비트는 16클럭 뒤 DOUT으로 나오므로(CLK 하강 엣지에서 바뀜), 따로 놓은 다른 모듈의 DIN을 DOUT에 연결하고 CLK·CS를 같이 연결해도 체인이 됩니다 — CS가 올라갈 때 모두 함께 반영됩니다. 레지스터: 0x1–0x8 줄(위부터, 비트 7이 왼쪽), 0x9 디코드, 0xA 밝기(0–15), 0xB 스캔 한도, 0xC 셧다운(처음엔 꺼져 있음, 1로 켬), 0xF 디스플레이 테스트. VCC는 5V.":
     "MAX7219 + 8×8 red LEDs (FC-16 module); count chains 1–4 of them. Pull CS Low, send 16-bit frames (address, data) MSB first on DIN, one bit per CLK rising edge, then raise CS High to apply them. Hardware SPI (D13 SCK, D11 MOSI) or GPIO bit-banging both work. With several, the last 16×N bits stay, and the frame sent first goes to the farthest module (right). Bits pushed out of the register come out on DOUT 16 clocks later (changing on the CLK falling edge), so connecting a separately placed module's DIN to DOUT with CLK·CS shared also makes a chain — all apply together when CS goes up. Registers: 0x1–0x8 rows (from the top, bit 7 on the left), 0x9 decode, 0xA brightness (0–15), 0xB scan limit, 0xC shutdown (off at first, 1 turns it on), 0xF display test. VCC is 5V.",
   "DOUT (체인 출력 → 다음 모듈 DIN)": "DOUT (chain output → next module's DIN)",
   "IR 수신기 + 리모컨 (NEC)": "IR receiver + remote (NEC)",
-  "VS1838B 적외선 수신 모듈과 17키 리모컨. 버튼을 누르면 OUT(평소 High, 10 kΩ 풀업)에 복조된 NEC 프레임이 나옵니다: 9 ms Low, 4.5 ms High, 32비트(주소 0x00, ~주소, 명령, ~명령, 각각 LSB부터; 비트마다 562.5 µs Low 뒤 562.5 µs High = 0, 1687.5 µs High = 1), 마지막 562.5 µs Low. 누르고 있으면 108 ms마다 반복 코드(9 ms Low, 2.25 ms High, 562.5 µs Low). 명령: 1=0x45 2=0x46 3=0x47 4=0x44 5=0x40 6=0x43 7=0x07 8=0x15 9=0x09 *=0x16 0=0x19 #=0x0D ▲=0x18 ◀=0x08 OK=0x1C ▶=0x5A ▼=0x52. 타이머 입력 캡처로 하강 에지 사이 시간을 측정하면 됩니다.":
+  "VS1838B 적외선 수신 모듈과 17키 리모컨. 버튼을 누르면 OUT(평소 High, 10 kΩ 풀업)에 복조된 NEC 프레임이 나옵니다: 9 ms Low, 4.5 ms High, 32비트(주소 0x00, ~주소, 명령, ~명령, 각각 LSB부터; 비트마다 562.5 µs Low 뒤 562.5 µs High = 0, 1687.5 µs High = 1), 마지막 562.5 µs Low. 누르고 있으면 108 ms마다 반복 코드(9 ms Low, 2.25 ms High, 562.5 µs Low). 명령: 1=0x45 2=0x46 3=0x47 4=0x44 5=0x40 6=0x43 7=0x07 8=0x15 9=0x09 *=0x16 0=0x19 #=0x0D ▲=0x18 ◀=0x08 OK=0x1C ▶=0x5A ▼=0x52. 타이머 입력 캡처로 하강 엣지 사이 시간을 측정하면 됩니다.":
     "VS1838B infrared receiver module and a 17-key remote. Pressing a button puts a demodulated NEC frame on OUT (normally High, 10 kΩ pull-up): 9 ms Low, 4.5 ms High, 32 bits (address 0x00, ~address, command, ~command, each LSB first; per bit 562.5 µs Low then 562.5 µs High = 0, 1687.5 µs High = 1), and a final 562.5 µs Low. While held, a repeat code every 108 ms (9 ms Low, 2.25 ms High, 562.5 µs Low). Commands: 1=0x45 2=0x46 3=0x47 4=0x44 5=0x40 6=0x43 7=0x07 8=0x15 9=0x09 *=0x16 0=0x19 #=0x0D ▲=0x18 ◀=0x08 OK=0x1C ▶=0x5A ▼=0x52. Measure the time between falling edges with timer input capture.",
   "OUT (신호, Low 활성)": "OUT (signal, active Low)",
 
@@ -178,8 +178,8 @@ export const PARTS: Record<string, string> = {
   // tier8.tsx
   "DS / SER (14, 직렬 데이터 입력)": "DS / SER (14, serial data input)",
   "OE (13, Low면 출력 켜짐)": "OE (13, Low = outputs on)",
-  "STCP / RCLK (12, 상승 에지에 출력 래치)": "STCP / RCLK (12, latches the outputs on a rising edge)",
-  "SHCP / SRCLK (11, 상승 에지에 한 칸 시프트)": "SHCP / SRCLK (11, shifts one stage on a rising edge)",
+  "STCP / RCLK (12, 상승 엣지에 출력 래치)": "STCP / RCLK (12, latches the outputs on a rising edge)",
+  "SHCP / SRCLK (11, 상승 엣지에 한 칸 시프트)": "SHCP / SRCLK (11, shifts one stage on a rising edge)",
   "MR (10, Low면 시프트 레지스터 지움)": "MR (10, Low = clears the shift register)",
   "Q7' (9, 직렬 출력 → 다음 595의 DS)": "Q7' (9, serial output → next 595's DS)",
   "시프트 레지스터 (74HC595)": "Shift register (74HC595)",
@@ -188,7 +188,7 @@ export const PARTS: Record<string, string> = {
   "{id} (병렬 출력)": "{id} (parallel output)",
   "출력 꺼짐 (OE High)": "Outputs off (OE High)",
   "4자리 7세그먼트 (TM1637)": "4-digit 7-segment (TM1637)",
-  "TM1637 구동 칩이 붙은 4자리 7세그먼트 모듈(가운데 콜론). 핀 두 개(CLK, DIO)로 쓰지만 I2C가 아닙니다: 시작은 CLK가 High일 때 DIO를 내리고, 끝은 CLK가 High일 때 DIO를 올립니다. 바이트는 LSB부터, CLK 상승 에지마다 한 비트씩 읽히고, 8번째 비트 뒤 칩이 한 클럭 동안 DIO를 Low로 당겨 응답(ACK)합니다 — DIO는 오픈 드레인으로 놓아 두어야 읽을 수 있습니다(모듈에 10 kΩ 풀업). 명령: 0x40 데이터(주소 자동 증가) / 0x44 고정 주소, 0xC0–0xC3 자리 주소 뒤에 세그먼트 바이트(비트 0 = a … 비트 6 = g, 둘째 자리의 비트 7 = 콜론), 0x88 | 밝기(0–7) 표시 켜기, 0x80 끄기. CLK는 250 kHz 이하(반주기 2 µs 이상). VCC는 3.3–5 V.":
+  "TM1637 구동 칩이 붙은 4자리 7세그먼트 모듈(가운데 콜론). 핀 두 개(CLK, DIO)로 쓰지만 I2C가 아닙니다: 시작은 CLK가 High일 때 DIO를 내리고, 끝은 CLK가 High일 때 DIO를 올립니다. 바이트는 LSB부터, CLK 상승 엣지마다 한 비트씩 읽히고, 8번째 비트 뒤 칩이 한 클럭 동안 DIO를 Low로 당겨 응답(ACK)합니다 — DIO는 오픈 드레인으로 놓아 두어야 읽을 수 있습니다(모듈에 10 kΩ 풀업). 명령: 0x40 데이터(주소 자동 증가) / 0x44 고정 주소, 0xC0–0xC3 자리 주소 뒤에 세그먼트 바이트(비트 0 = a … 비트 6 = g, 둘째 자리의 비트 7 = 콜론), 0x88 | 밝기(0–7) 표시 켜기, 0x80 끄기. CLK는 250 kHz 이하(반주기 2 µs 이상). VCC는 3.3–5 V.":
     "4-digit 7-segment module with a TM1637 driver chip (colon in the middle). It uses two pins (CLK, DIO) but is not I2C: start is DIO falling while CLK is High, stop is DIO rising while CLK is High. Bytes go LSB first, one bit read per CLK rising edge; after the 8th bit the chip acknowledges (ACK) by pulling DIO Low for one clock — DIO must be left open-drain to read it (10 kΩ pull-up on the module). Commands: 0x40 data (auto-increment address) / 0x44 fixed address, 0xC0–0xC3 digit address followed by segment bytes (bit 0 = a … bit 6 = g, bit 7 of the second digit = colon), 0x88 | brightness (0–7) display on, 0x80 off. CLK at most 250 kHz (half period 2 µs or more). VCC is 3.3–5 V.",
   "DIO (데이터, 양방향)": "DIO (data, bidirectional)",
   "밝기 {level}/7": "Brightness {level}/7",
@@ -247,7 +247,7 @@ export const PARTS: Record<string, string> = {
   "MS3 / M2 (마이크로스텝, 풀다운)": "MS3 / M2 (microstep, pull-down)",
   "RST (Low = 리셋, 떠 있음: SLP에 연결)": "RST (Low = reset, floating: connect to SLP)",
   "SLP (Low = 절전, 보드에서 풀업)": "SLP (Low = sleep, pulled up on the board)",
-  "STEP (상승 에지마다 한 마이크로스텝)": "STEP (one microstep per rising edge)",
+  "STEP (상승 엣지마다 한 마이크로스텝)": "STEP (one microstep per rising edge)",
   "DIR (회전 방향)": "DIR (direction)",
   "VMOT (모터 전원 8–35 V)": "VMOT (motor supply 8–35 V)",
   "GND (모터 전원)": "GND (motor supply)",
@@ -307,7 +307,7 @@ export const PARTS: Record<string, string> = {
   "HC (홀 C, 오픈 컬렉터)": "HC (Hall C, open collector)",
   "VCC (홀 센서 전원 5V)": "VCC (Hall sensor supply 5V)",
   "BLDC 모터 (홀 센서)": "BLDC motor (Hall sensors)",
-  "3상 BLDC 모터(42BLY 계열, 4극쌍, 12 V에서 약 3300 rpm)와 홀 센서 세 개. 홀 A·B·C(코드 = C B A 비트)가 회전자가 여섯 개의 60° 구간 중 어디 있는지 알려 줍니다: 101 → U+ W−, 001 → V+ W−, 011 → V+ U−, 010 → W+ U−, 110 → W+ V−, 100 → U+ V−. 펌웨어가 홀 인터럽트(EXTI, 양쪽 에지)마다 3상 브리지의 상 하나를 전원에, 하나를 GND에 연결하면(6스텝 정류) 다음 구간으로 끌려가며 돕니다. 표가 틀리거나 홀·상을 바꿔 연결하면 제자리에서 떨거나 멈춥니다. 홀 출력은 오픈 컬렉터라 핀의 풀업(GPIO_PULLUP)이나 10 kΩ 풀업이 필요합니다. U·V·W를 브리지의 OUTA·OUTB·OUTC에, VCC를 5V에.":
+  "3상 BLDC 모터(42BLY 계열, 4극쌍, 12 V에서 약 3300 rpm)와 홀 센서 세 개. 홀 A·B·C(코드 = C B A 비트)가 회전자가 여섯 개의 60° 구간 중 어디 있는지 알려 줍니다: 101 → U+ W−, 001 → V+ W−, 011 → V+ U−, 010 → W+ U−, 110 → W+ V−, 100 → U+ V−. 펌웨어가 홀 인터럽트(EXTI, 양쪽 엣지)마다 3상 브리지의 상 하나를 전원에, 하나를 GND에 연결하면(6스텝 정류) 다음 구간으로 끌려가며 돕니다. 표가 틀리거나 홀·상을 바꿔 연결하면 제자리에서 떨거나 멈춥니다. 홀 출력은 오픈 컬렉터라 핀의 풀업(GPIO_PULLUP)이나 10 kΩ 풀업이 필요합니다. U·V·W를 브리지의 OUTA·OUTB·OUTC에, VCC를 5V에.":
     "3-phase BLDC motor (42BLY type, 4 pole pairs, about 3300 rpm at 12 V) with three Hall sensors. Hall A·B·C (code = bits C B A) tell which of six 60° sectors the rotor is in: 101 → U+ W−, 001 → V+ W−, 011 → V+ U−, 010 → W+ U−, 110 → W+ V−, 100 → U+ V−. If the firmware, on each Hall interrupt (EXTI, both edges), connects one phase of the 3-phase bridge to the supply and one to GND (6-step commutation), the rotor is pulled into the next sector and turns. A wrong table or swapped Hall·phase wiring makes it jitter in place or stop. The Hall outputs are open collector, so they need the pin's pull-up (GPIO_PULLUP) or a 10 kΩ pull-up. U·V·W to the bridge's OUTA·OUTB·OUTC, VCC to 5V.",
   "멈춤! 정류가 홀과 맞지 않음": "Stalled! Commutation does not match the Hall sensors",
   "멈춤! 정류가 회전자와 맞지 않음": "Stalled! Commutation does not match the rotor",

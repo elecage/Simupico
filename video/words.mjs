@@ -21,7 +21,7 @@ const WORDS = [
   [/\btime\.sleep\(\)|\bsleep\(\)|\bsleep\b/g, "슬립"], [/\btoggle\(\)/g, "토글"], [/\bticks_ms\(\)/g, "틱스 엠에스"], [/\bticks_diff\(\)/g, "틱스 디프"], [/\bticks_add\(\)/g, "틱스 애드"],
   [/\bsleep_ms\(\)/g, "슬립 엠에스"], [/\bvalue\(\)/g, "밸류"], [/Pin\.PULL_UP|\bPULL_UP\b/g, "풀업"], [/\bnot\b/g, "낫"], [/\bwas\b/g, "워즈"], [/\bnow\b/g, "나우"], [/\bstart\b/g, "스타트"], [/\bwas_on\b/g, "워즈 온"], [/\bif\b/g, "이프"], [/\belse\b/g, "엘스"],
   [/\btime\b/g, "타임"], [/\bwhile\b/g, "와일"], [/\bTrue\b/g, "트루"], [/\bfor\b/g, "포"], [/NameError/g, "네임 에러"], [/IndexError/g, "인덱스 에러"],
-  [/SyntaxError/g, "신택스 에러"], [/main\.py/g, "메인 파이"], [/>>>/g, "꺾쇠 세 개"],
+  [/SyntaxError/g, "신택스 에러"], [/main\.py/g, "메인 파이"], [/\bREPL\b/g, "레플"], [/\bHIGH\b/g, "하이"], [/\bLOW\b/g, "로우"], [/\bGPIO\b/g, "지피아이오"], [/\bFalse\b/g, "폴스"],
   [/\b(\d{1,4})\s?Ω/g, unit("옴")], [/\b(\d{1,4})\s?V\b/g, unit("볼트")], [/\b(\d{1,4})\s?mA\b/g, unit("밀리암페어")], [/Ctrl\+C/g, "컨트롤 씨"], [/Ctrl\+Z/g, "컨트롤 제트"],
   // Tensed though the spelling does not show it: the voice would read them as written.
   [/채점/g, "채쩜"], [/문법/g, "문뻡"], [/글자/g, "글짜"], [/조건/g, "조껀"], [/측정/g, "측쩡"],

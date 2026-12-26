@@ -688,7 +688,7 @@ while True:
     script: [press(1500), press(4200)],
     needs: ["led14", "led15"],
     checks: [
-      { label: t("초록 LED의 박자가 흔들리지 않는다"), test: steady("led14", 300) },
+      { label: t("초록 LED의 점멸 주기가 일정하다"), test: steady("led14", 300) },
       { label: t("누르면 빨간 LED가 1초 켜진다"), test: first(during("led15", false, [[300, 1450]]), during("led15", true, [[1650, 2400], [4350, 5100]]), during("led15", false, [[2900, 4150], [5600, 7000]])) },
       {
         label: t("1초마다 숫자를 출력한다"),
