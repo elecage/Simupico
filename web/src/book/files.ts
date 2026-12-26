@@ -15,7 +15,7 @@ export interface Program {
   /** Other files: path below `examples/`, path on the board. */
   data: [string, string][];
   /** What the simulator does not have yet. */
-  needs?: "ble" | "ai" | "pio" | "thread" | "viper";
+  needs?: "ai" | "pio" | "thread" | "viper";
 }
 
 export interface Chapter {

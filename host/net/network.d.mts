@@ -1,4 +1,6 @@
+import type { Ble } from "./ble.mjs";
 export class Network {
+  bluetooth: Ble;
   router: { on: boolean; ssid: string; password: string; rssi: number };
   setRouter(change: Partial<Network["router"]>): void;
   setWall(seconds: number): void;

@@ -323,7 +323,7 @@ export function App() {
         </span>
         {state === "sleep" && <button onClick={runner.wake} title={t("잠든 시간이 다 지난 것처럼 바로 다시 시작합니다")}>{t("지금 깨우기")}</button>}
         <span className="spacer" />
-        <button className="wide-only" aria-pressed={showNet} onClick={() => setNetOpen(!showNet)}>{t("네트워크")}{runner.net?.board.ip && <span className="dot on" />}</button>
+        <button className="wide-only" aria-pressed={showNet} onClick={() => setNetOpen(!showNet)}>{t("네트워크")}{(runner.net?.board.ip || runner.net?.ble.conn) && <span className="dot on" />}</button>
         <LangSelect />
       </header>
 

@@ -20,6 +20,7 @@ addToLibrary({
         macs.forEach((mac, i) => HEAPU8.set(mac, p + 6 * i));
         return macs.length;
     },
+    js_ble: (now, what, p, len) => Module.host.ble(now, what, HEAPU8.slice(p, p + len)),
     js_net_tx: (now, itf, p, len) => Module.host.netTx(now, itf, HEAPU8.slice(p, p + len)),
     js_net_next: (now) => Module.host.netNext(now),
     js_net_rx: (now, p, max) => {

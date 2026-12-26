@@ -11,6 +11,7 @@
 #include "py/runtime.h"
 #include "py/stream.h"
 #include "extmod/misc.h"
+#include "extmod/modbluetooth.h"
 #include "extmod/modmachine.h"
 #include "extmod/modnetwork.h"
 #include "extmod/vfs.h"
@@ -232,6 +233,7 @@ void EMSCRIPTEN_KEEPALIVE sim_main(int cause, uint32_t seed, const char *program
         }
 
         mp_printf(MP_PYTHON_PRINTER, "MPY: soft reboot\n");
+        mp_bluetooth_deinit();
         mod_network_deinit();
         machine_pwm_deinit_all();
         machine_pin_deinit();

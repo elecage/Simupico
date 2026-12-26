@@ -79,7 +79,7 @@ void lwip_poll_hook(void) {
     }
 }
 
-static void radio_asks(double next) {
+void sim_radio_asks(double next) {
     radio_next = from_js(next);
     sim_ops_due = 0;
 }
@@ -105,6 +105,10 @@ void sim_net_service(uint64_t t) {
         while ((got = js_net_rx((double)t, frame, sizeof(frame))) != 0) {
             int len = got & 0xffff;
             int kind = got >> 16;
+            if (kind == SIM_NET_BLE) {
+                sim_ble_event(frame, len);
+                continue;
+            }
             if (kind > SIM_NET_FRAME_AP) {
                 radio_event(kind, frame, len);
                 continue;
@@ -140,7 +144,7 @@ static err_t output(struct netif *netif, struct pbuf *p) {
     }
     pbuf_copy_partial(p, out, p->tot_len, 0);
     sim_ops += FRAME_NS(p->tot_len) / 110;
-    radio_asks(js_net_tx(now(), netif->name[1] - '0', out, p->tot_len));
+    sim_radio_asks(js_net_tx(now(), netif->name[1] - '0', out, p->tot_len));
     return ERR_OK;
 }
 
@@ -217,15 +221,25 @@ static void announce_ap(void) {
     memcpy(what + 2, ap_ssid, ap_ssid_len);
     size_t key = ap_auth == CYW43_AUTH_OPEN ? 0 : ap_key_len;
     memcpy(what + 2 + ap_ssid_len, ap_key, key);
-    radio_asks(js_wifi(now(), SIM_WIFI_AP, what, up[1] ? 2 + ap_ssid_len + key : 0));
+    sim_radio_asks(js_wifi(now(), SIM_WIFI_AP, what, up[1] ? 2 + ap_ssid_len + key : 0));
+}
+
+void sim_wifi_load(void) {
+    if (!loaded) {
+        loaded = true;
+        sim_spend_ns(FIRMWARE_NS);
+    }
+}
+
+void sim_wifi_mac(uint8_t *mac) {
+    memcpy(mac, mac_address, 6);
 }
 
 void cyw43_wifi_set_up(cyw43_t *self, int itf, bool on, uint32_t country) {
     (void)self;
     (void)country;
-    if (on && !loaded) {
-        loaded = true;
-        sim_spend_ns(FIRMWARE_NS);
+    if (on) {
+        sim_wifi_load();
     }
     if (on == up[itf]) {
         return;
@@ -245,7 +259,7 @@ void cyw43_wifi_set_up(cyw43_t *self, int itf, bool on, uint32_t country) {
     if (itf == CYW43_ITF_AP) {
         announce_ap();
     } else {
-        radio_asks(js_wifi(now(), on ? SIM_WIFI_ON : SIM_WIFI_OFF, NULL, 0));
+        sim_radio_asks(js_wifi(now(), on ? SIM_WIFI_ON : SIM_WIFI_OFF, NULL, 0));
     }
 }
 
@@ -281,7 +295,7 @@ int cyw43_wifi_join(cyw43_t *self, size_t len, const uint8_t *name, size_t key_l
     if (key_len) {
         memcpy(what + 1 + len, key, key_len);
     }
-    radio_asks(js_wifi(now(), SIM_WIFI_JOIN, what, 1 + len + key_len));
+    sim_radio_asks(js_wifi(now(), SIM_WIFI_JOIN, what, 1 + len + key_len));
     return 0;
 }
 
@@ -291,7 +305,7 @@ int cyw43_wifi_leave(cyw43_t *self, int itf) {
         netif_set_link_down(&self->netif[0]);
         lwip_lock_release();
         joined = CYW43_LINK_DOWN;
-        radio_asks(js_wifi(now(), SIM_WIFI_LEAVE, NULL, 0));
+        sim_radio_asks(js_wifi(now(), SIM_WIFI_LEAVE, NULL, 0));
     }
     return 0;
 }
@@ -347,7 +361,7 @@ int cyw43_wifi_scan(cyw43_t *self, cyw43_wifi_scan_options_t *opts, void *env, i
     scan_env = env;
     scan_cb = cb;
     scanning = true;
-    radio_asks(js_wifi(now(), SIM_WIFI_SCAN, opts->ssid, opts->ssid_len));
+    sim_radio_asks(js_wifi(now(), SIM_WIFI_SCAN, opts->ssid, opts->ssid_len));
     return 0;
 }
 
@@ -387,7 +401,7 @@ int cyw43_send_ethernet(cyw43_t *self, int itf, size_t len, const void *buf, boo
     if (!up[itf] || len > FRAME_MAX) {
         return -MP_EINVAL;
     }
-    radio_asks(js_net_tx(now(), itf, buf, len));
+    sim_radio_asks(js_net_tx(now(), itf, buf, len));
     return 0;
 }
 

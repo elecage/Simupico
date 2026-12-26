@@ -25,7 +25,7 @@ INC += -I. -I$(TOP) -I$(BUILD) -I$(BUILD)/sdk -I$(RP2) -I$(RP2)/lwip_inc
 CFLAGS += -std=gnu11 -Wall -Wno-unused-function $(INC) $(LJ) $(OPT)
 CFLAGS += -DNDEBUG
 
-SRC_C = main.c sim.c board.c wifi.c \
+SRC_C = main.c sim.c board.c wifi.c ble.c \
 	shared/netutils/dhcpserver.c \
 	shared/readline/readline.c \
 	shared/runtime/interrupt_char.c \

@@ -175,6 +175,7 @@ export class Lab {
             board: { ...net.board },
             // Its password is for the program to say.
             ap: net.ap && { ssid: net.ap.ssid, open: !net.ap.password },
+            ble: net.bluetooth.snapshot(),
             phone: { ip: this.phone.ip, onAp: net.guest === this.phone },
             pcLog: [...this.pcLog],
             streams: [...this.streams.values()].map((s) => ({ ...s, last: s.last.slice(0, 24) })),

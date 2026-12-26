@@ -71,6 +71,10 @@ function act(a: NetAction) {
       return lab.publish(a.broker, a.topic, a.payload, a.retain);
     case "release":
       return lab.release(a.files, a.version, a.key);
+    case "ble": {
+      const [method, ...args] = a.op;
+      return void (lab.net.bluetooth[method] as (...args: unknown[]) => unknown).apply(lab.net.bluetooth, args);
+    }
     case "join":
       return void lab.phoneJoin(a.password).then(answer(a.id));
     case "fetch":

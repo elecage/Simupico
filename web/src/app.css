@@ -185,3 +185,21 @@ dialog.book header, .add-part header { display: flex; justify-content: space-bet
 /* The sheet at the bottom says what to tap. */
 .narrow .wiring-hint { display: none; }
 .file-btn { display: inline-flex; align-items: center; }
+
+/* The Bluetooth app */
+.net .hint.inline { flex: 1 1 140px; margin: 0; }
+.net .old { opacity: 0.5; }
+.adv { margin: 4px 0; font-size: 13px; }
+.adv div { display: flex; gap: 8px; padding: 2px 0; }
+.adv dt { flex: none; color: var(--muted); }
+.adv dd { margin: 0; min-width: 0; overflow-wrap: anywhere; font-family: ui-monospace, Menlo, Consolas, monospace; }
+.service { margin: 8px 0; border-top: 1px solid var(--border); padding-top: 6px; }
+.service summary { overflow-wrap: anywhere; }
+.char { display: grid; gap: 4px; margin: 8px 0 8px 10px; }
+.char small { color: var(--muted); overflow-wrap: anywhere; }
+.char output { flex: 1 1 120px; overflow-wrap: anywhere; }
+.char output code { font: 13px ui-monospace, Menlo, Consolas, monospace; color: var(--muted); }
+.uart li { border: 0; display: flex; padding: 2px 0; }
+.uart li span { max-width: 85%; padding: 4px 10px; border-radius: 12px; background: var(--bg); overflow-wrap: anywhere; }
+.uart .sent { justify-content: flex-end; }
+.uart .sent span { background: var(--accent); color: var(--panel); }

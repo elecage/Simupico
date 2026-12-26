@@ -109,6 +109,13 @@ void lwip_lock_acquire(void);
 void lwip_lock_release(void);
 void lwip_poll_hook(void);
 
+// Bluetooth as ports/rp2/CMakeLists.txt sets it for BTstack; the stack is ble.c.
+#define MICROPY_PY_BLUETOOTH (1)
+#define MICROPY_PY_BLUETOOTH_USE_SYNC_EVENTS (1)
+#define MICROPY_PY_BLUETOOTH_ENABLE_CENTRAL_MODE (1)
+#define MICROPY_PY_BLUETOOTH_ENTER uint32_t atomic_state = 0;
+#define MICROPY_PY_BLUETOOTH_EXIT (void)atomic_state;
+
 #define MP_STATE_PORT MP_STATE_VM
 #define MP_SSIZE_MAX (0x7fffffff)
 typedef intptr_t mp_off_t;

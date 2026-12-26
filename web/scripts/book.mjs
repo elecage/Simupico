@@ -45,7 +45,6 @@ const status = JSON.parse(fs.readFileSync(`${BOOK}/status.json`, "utf8"));
 function missing(result, chapter) {
     // It talks to services the virtual Internet does not have.
     if (chapter.startsWith("ch46")) return "ai";
-    if (/no module named 'bluetooth'/.test(result)) return "ble";
     if (/'(asm_pio|DMA)'/.test(result)) return "pio";
     if (/no module named '_thread'/.test(result)) return "thread";
     if (/invalid micropython decorator/.test(result)) return "viper";

@@ -2,10 +2,11 @@
 import type { SourceFile } from "../editor/model";
 import { RELEASE } from "../book/files";
 
-export type NetTab = "router" | "phone" | "mqtt" | "pc";
+export type NetTab = "router" | "phone" | "ble" | "mqtt" | "pc";
 
 export function netTab(files: SourceFile[]): NetTab | null {
   const code = files.filter((f) => f.path.endsWith(".py")).map((f) => f.text).join("\n");
+  if (/\b(from|import) ([\w, ]+, )?(bluetooth|aioble)\b/.test(code)) return "ble";
   if (files.some((f) => f.path.startsWith(RELEASE))) return /\b(import|from) (ota|requests)\b/.test(code) ? "pc" : "phone";
   if (/\b(from|import) (umqtt|mqtt_link|ha_mqtt)\b/.test(code)) return "mqtt";
   if (/\b(from|import) (microweb|provision|webrepl)\b|start_server|\.listen\(|IF_AP\b|AP_IF\b/.test(code)) return "phone";

@@ -131,8 +131,8 @@ while True:
     print(a[0], c.recv(500).split(b"\\r\\n")[0])
     c.send(b"HTTP/1.0 200 OK\\r\\nContent-Type: text/plain\\r\\n\\r\\n")
     c.send("-" * 3000 + "hello")
-    c.close()`, { seconds: 9, script: [[5000, ask("http://192.168.0.23/a?b=1")], [6000, ask("http://deskpico.local/")], [7500, ask("http://192.168.0.23:81/")]] });
-    assert.deepEqual(got.map((r) => r.error ?? `${r.status} ${text(r.body).slice(2995)}`), ["200 -----hello", "200 -----hello", "refused"]);
+    c.close()`, { seconds: 9, script: [[5000, ask("http://192.168.0.23/a?b=1")], [6000, ask("http://deskpico.local/")], [6010, ask("http://deskpico.local/")], [7500, ask("http://192.168.0.23:81/")]] });
+    assert.deepEqual(got.map((r) => r.error ?? `${r.status} ${text(r.body).slice(2995)}`), ["200 -----hello", "200 -----hello", "200 -----hello", "refused"]);
     // Nothing had to be sent again.
     assert.ok(got[0].ms < 250, `${got[0].ms} ms`);
 });

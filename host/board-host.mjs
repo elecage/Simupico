@@ -112,6 +112,10 @@ export class BoardHost {
         return this.net.stations();
     }
 
+    ble(now, what, data) {
+        return this.net.ble(now, what, data);
+    }
+
     netTx(now, itf, frame) {
         return this.net.tx(now, itf, frame);
     }

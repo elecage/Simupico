@@ -6,12 +6,14 @@ import type { Project } from "../editor/model";
 import type { Entity, NetView } from "../sim/protocol";
 import type { Runner } from "../sim/useRunner";
 import { RELEASE } from "../book/files";
+import { Ble } from "./Ble";
 import { Phone } from "./Phone";
 import type { NetTab } from "./uses";
 
 const TABS: [NetTab, string][] = [
   ["router", t("공유기")],
   ["phone", t("휴대폰")],
+  ["ble", t("블루투스")],
   ["mqtt", "MQTT"],
   ["pc", "PC"],
 ];
@@ -30,6 +32,7 @@ export function NetPanel({ runner, project, tab, setTab }: { runner: Runner; pro
           {tab === "router" && <Router runner={runner} net={net} />}
           {/* Stays: its page goes on while another tab is open. */}
           <div className="phone" hidden={tab !== "phone"}><Phone key={project.from?.title} runner={runner} net={net} /></div>
+          {tab === "ble" && <Ble runner={runner} net={net} />}
           {tab === "mqtt" && <Mqtt runner={runner} net={net} />}
           {tab === "pc" && <Pc runner={runner} net={net} project={project} />}
         </div>

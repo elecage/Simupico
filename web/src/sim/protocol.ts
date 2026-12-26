@@ -32,6 +32,7 @@ export interface NetView {
   board: { joined: boolean; ip: string | null; name: string; mac: string | null };
   ap: { ssid: string; open: boolean } | null;
   phone: { ip: string; onAp: boolean };
+  ble: BleView;
   pcLog: { at: number; kind: "http"; from: string; text: string }[];
   streams: { port: number; packets: number; bytes: number; last: Uint8Array; from: string }[];
   /** Version of the release on the PC. */
@@ -41,6 +42,57 @@ export interface NetView {
   messages: { at: number; broker: "home" | "public"; topic: string; payload: string; retain: boolean; from: string }[];
   entities: Entity[];
 }
+
+/** The phone's Bluetooth app and Home Assistant's receiver (`Ble.snapshot()` in host/net/ble.mjs). */
+export interface BleView {
+  /** The board's radio is on. */
+  on: boolean;
+  scanning: boolean;
+  found: BleDevice[];
+  /** How the last connection ended, if not by the phone. */
+  ended: "gone" | "closed" | null;
+  conn: BleConnection | null;
+  bthome: { addr: string; name: string; added: boolean; packet: number | null; at: number; values: { name: string; unit: string; state: string; binary: boolean }[] }[];
+}
+export interface BleDevice {
+  addr: string;
+  random: boolean;
+  name: string;
+  connectable: boolean;
+  intervalMs: number;
+  rssi: number;
+  last: number;
+  data: Uint8Array;
+  rsp: Uint8Array;
+}
+export interface BleConnection {
+  state: "connecting" | "open";
+  addr: string;
+  name: string;
+  mtu: number;
+  services: { uuid: string; chars: BleChar[] }[];
+  log: { at: number; handle: number; value: Uint8Array; how: "read" | "write" | "notify" | "indicate" }[];
+}
+export interface BleChar {
+  handle: number;
+  uuid: string;
+  props: number;
+  subscribed: boolean;
+  /** What came last, and how many so far. */
+  value?: Uint8Array;
+  at?: number;
+  count?: number;
+}
+/** A method of `Ble` and what it takes. */
+export type BleOp =
+  | ["scan", boolean]
+  | ["connect", string]
+  | ["disconnect"]
+  | ["read", number]
+  | ["write", number, Uint8Array]
+  | ["subscribe", number, boolean]
+  | ["requestMtu"]
+  | ["add", string];
 
 /** One thing Home Assistant shows of a device. */
 export interface Entity {
@@ -61,6 +113,7 @@ export type NetAction =
   | { do: "anonymous"; on: boolean }
   | { do: "command"; id: string; value: boolean | string }
   | { do: "publish"; broker: "home" | "public"; topic: string; payload: string; retain: boolean }
+  | { do: "ble"; op: BleOp }
   | { do: "release"; files: Record<string, string>; version: string; key: string }
   /** The phone joins the board's access point: answers `null` or what went wrong. */
   | { do: "join"; password: string; id: number }

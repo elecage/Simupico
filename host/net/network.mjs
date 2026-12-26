@@ -9,6 +9,7 @@ import { parseDhcp, reply as dhcpReply, ask as dhcpAsk, DISCOVER, OFFER, REQUEST
 import { addressIn, answer, ask as dnsAsk, question } from "./dns.mjs";
 import { Conn } from "./tcp.mjs";
 import { requestOver } from "./http.mjs";
+import { Ble } from "./ble.mjs";
 
 const RX = { STA: 0, AP: 1, JOINED: 2, LINK: 3, SCAN: 4, SCAN_DONE: 5 };
 const WIFI = { ON: 0, OFF: 1, JOIN: 2, LEAVE: 3, SCAN: 4, AP: 5, RSSI: 6, CHANNEL: 7, PM: 8 };
@@ -110,14 +111,18 @@ export class Host {
         else this.lookup(u.hostname, go);
     }
 
+    /** Lookups of .local names under way: the answers all come to one port. */
+    #waiting = new Set();
+
     /** `done(ip)`, or `done(null)` when nobody answers. */
     lookup(name, done) {
         const local = name.endsWith(".local");
         const sport = local ? 5353 : this.#port++;
-        const id = local ? 0 : this.net.random(0xffff);
         const finish = (ip) => {
             this.net.cancel(timer);
-            if (this.udp.get(sport) === hear) this.udp.delete(sport);
+            this.net.cancel(again);
+            if (!local) this.udp.delete(sport);
+            else if (this.#waiting.delete(hear) && !this.#waiting.size) this.udp.delete(sport);
             done(ip);
         };
         const hear = (data) => {
@@ -125,9 +130,18 @@ export class Host {
             if (ip !== undefined && (ip || !local)) finish(ip);
         };
         const timer = this.net.after(2000, () => finish(null));
-        this.udp.set(sport, hear);
-        if (local) this.sendUdp("224.0.0.251", 5353, 5353, dnsAsk(0, name));
-        else this.sendUdp(this.itf ? AP_IP : ROUTER_IP, 53, sport, dnsAsk(id, name));
+        let again;
+        if (local) {
+            const ask = () => this.sendUdp("224.0.0.251", 5353, 5353, dnsAsk(0, name));
+            this.#waiting.add(hear);
+            this.udp.set(sport, (data) => [...this.#waiting].forEach((h) => h(data)));
+            // Who has just told everybody its address stays silent for a second (RFC 6762, 6).
+            again = this.net.after(1000, ask);
+            ask();
+        } else {
+            this.udp.set(sport, hear);
+            this.sendUdp(this.itf ? AP_IP : ROUTER_IP, 53, sport, dnsAsk(this.net.random(0xffff), name));
+        }
     }
 }
 
@@ -170,6 +184,8 @@ export class Network {
         this.gateway.udp.set(53, (data, from, reply) => this.#dns(data, reply));
         this.gateway.udp.set(67, (data) => this.#dhcp(data));
         this.lan.push(this.gateway);
+        this.bluetooth = new Ble(this, (kind, data) => this.#rx.push({ kind, data }));
+        this.bluetooth.onChange = () => this.onChange();
     }
 
     /* Time ----------------------------------------------------------------- */
@@ -221,6 +237,7 @@ export class Network {
         this.#wanted = null;
         this.#leave();
         this.#setAp(null);
+        this.bluetooth.powerOff();
         this.#run(this.#now + offMs);
         this.#base = this.#now;
         this.#lastTo = [this.#now, this.#now];
@@ -317,6 +334,12 @@ export class Network {
                 this.#pm = data[0] & 15;
                 break;
         }
+        return this.#next(ns);
+    }
+
+    ble(ns, what, data) {
+        this.#sync(ns);
+        this.bluetooth.board(what, data);
         return this.#next(ns);
     }
 

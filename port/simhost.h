@@ -26,13 +26,26 @@ void js_stdout(const char *str, size_t len);
 // Wi-Fi. Network interface 0 is the station, 1 the access point. js_net_rx
 // returns what has arrived by now, one at a time: a kind << 16 and its length,
 // or 0. The others return the time of the radio's next event, or an answer.
-enum { SIM_NET_FRAME_STA, SIM_NET_FRAME_AP, SIM_NET_JOINED, SIM_NET_LINK, SIM_NET_SCAN, SIM_NET_SCAN_DONE };
+enum { SIM_NET_FRAME_STA, SIM_NET_FRAME_AP, SIM_NET_JOINED, SIM_NET_LINK, SIM_NET_SCAN, SIM_NET_SCAN_DONE, SIM_NET_BLE };
 enum {
     SIM_WIFI_ON, SIM_WIFI_OFF, SIM_WIFI_JOIN, SIM_WIFI_LEAVE, SIM_WIFI_SCAN, SIM_WIFI_AP,
     SIM_WIFI_RSSI, SIM_WIFI_CHANNEL, SIM_WIFI_PM,
 };
 double js_wifi(double now, int what, const uint8_t *data, size_t len);
 int js_wifi_stations(uint8_t *macs, int max);
+
+// Bluetooth: what the board does, with the layout of `data` where ble.c makes it.
+enum {
+    SIM_BLE_ON, SIM_BLE_OFF, SIM_BLE_ADVERTISE, SIM_BLE_ADVERTISE_STOP, SIM_BLE_SERVICES, SIM_BLE_VALUE,
+    SIM_BLE_WRITTEN, SIM_BLE_NOTIFY, SIM_BLE_DROP, SIM_BLE_SCAN, SIM_BLE_SCAN_STOP, SIM_BLE_SET_MTU, SIM_BLE_ASK_MTU,
+};
+double js_ble(double now, int what, const uint8_t *data, size_t len);
+// What comes back: the first byte of a SIM_NET_BLE from js_net_rx.
+enum {
+    SIM_BLE_CONNECTED, SIM_BLE_DISCONNECTED, SIM_BLE_MTU, SIM_BLE_READ, SIM_BLE_WRITE, SIM_BLE_INDICATED,
+    SIM_BLE_SCANNED, SIM_BLE_SCAN_END,
+};
+
 double js_net_tx(double now, int itf, const uint8_t *frame, size_t len);
 double js_net_next(double now);
 int js_net_rx(double now, uint8_t *buf, size_t max);

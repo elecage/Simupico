@@ -25,7 +25,7 @@
   ["ch24", "Wi-Fi 연결", "button"],
   ["ch25", "HTTP와 웹 서버", "button"],
   ["ch26", "MQTT와 홈 어시스턴트", "button"],
-  ["ch27", "블루투스 저에너지(BLE)", "bare"],
+  ["ch27", "블루투스 저에너지(BLE)", "led"],
   ["ch28", "원격 관리", "button"],
   ["ch29", "피지컬 AI와 TinyML 개요", "bare"],
   ["ch30", "센서 데이터 수집", "imu"],
