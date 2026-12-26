@@ -7,9 +7,12 @@
 #include "py/gc.h"
 #include "py/mperrno.h"
 #include "py/mphal.h"
+#include "py/ringbuf.h"
 #include "py/runtime.h"
 #include "py/stream.h"
+#include "extmod/misc.h"
 #include "extmod/modmachine.h"
+#include "extmod/modnetwork.h"
 #include "extmod/vfs.h"
 #include "shared/readline/readline.h"
 #include "shared/runtime/interrupt_char.h"
@@ -17,6 +20,7 @@
 #include "shared/timeutils/timeutils.h"
 #include "modmachine.h"
 #include "simhost.h"
+#include "wifi.h"
 
 // What is left for Python on a Pico 2 W with the wireless firmware loaded.
 static char heap[440 * 1024] __attribute__((aligned(16)));
@@ -30,8 +34,8 @@ static uint32_t random_state = 0x2350;
 
 /* Console ------------------------------------------------------------------ */
 
-static uint8_t stdin_buf[4096];
-static uint32_t stdin_in, stdin_out;
+static uint8_t stdin_buf[4097];
+ringbuf_t stdin_ringbuf = {stdin_buf, sizeof(stdin_buf), 0, 0};
 static uint64_t ntp_offset_ns;
 
 void EMSCRIPTEN_KEEPALIVE sim_stdin(int c) {
@@ -40,15 +44,18 @@ void EMSCRIPTEN_KEEPALIVE sim_stdin(int c) {
         sim_ops_due = 0;
         return;
     }
-    if (stdin_in - stdin_out < sizeof(stdin_buf)) {
-        stdin_buf[stdin_in++ % sizeof(stdin_buf)] = c;
-    }
+    ringbuf_put(&stdin_ringbuf, c);
 }
 
 int mp_hal_stdin_rx_chr(void) {
     for (;;) {
-        if (stdin_in != stdin_out) {
-            return stdin_buf[stdin_out++ % sizeof(stdin_buf)];
+        int c = ringbuf_get(&stdin_ringbuf);
+        if (c >= 0) {
+            return c;
+        }
+        c = mp_os_dupterm_rx_chr();
+        if (c >= 0) {
+            return c;
         }
         mp_event_wait_indefinite();
     }
@@ -56,12 +63,13 @@ int mp_hal_stdin_rx_chr(void) {
 
 uintptr_t mp_hal_stdio_poll(uintptr_t poll_flags) {
     uintptr_t ret = 0;
-    if ((poll_flags & MP_STREAM_POLL_RD) && stdin_in != stdin_out) {
+    if ((poll_flags & MP_STREAM_POLL_RD) && ringbuf_avail(&stdin_ringbuf)) {
         ret |= MP_STREAM_POLL_RD;
     }
     if (poll_flags & MP_STREAM_POLL_WR) {
         ret |= MP_STREAM_POLL_WR;
     }
+    ret |= mp_os_dupterm_poll(poll_flags);
     return ret;
 }
 
@@ -69,6 +77,7 @@ mp_uint_t mp_hal_stdout_tx_strn(const char *str, size_t len) {
     js_stdout(str, len);
     // USB serial: a 64-byte packet is handed over in about 20 us.
     sim_spend_ns(2000 + 300 * (uint64_t)len);
+    mp_os_dupterm_tx_strn(str, len);
     return len;
 }
 
@@ -182,6 +191,7 @@ void EMSCRIPTEN_KEEPALIVE sim_main(int cause, uint32_t seed, const char *program
     struct timespec ts = {.tv_sec = timeutils_seconds_since_epoch(2021, 1, 1, 0, 0, 0)};
     aon_timer_start(&ts);
     mp_hal_time_ns_set_from_rtc();
+    sim_wifi_init();
 
     for (;;) {
         mp_cstack_init_with_sp_here(STACK_LIMIT);
@@ -190,6 +200,7 @@ void EMSCRIPTEN_KEEPALIVE sim_main(int cause, uint32_t seed, const char *program
         mp_obj_list_append(mp_sys_path, MP_OBJ_NEW_QSTR(MP_QSTR__slash_lib));
         readline_init0();
         machine_pin_init();
+        mod_network_init();
 
         // Formatting the simulated flash and copying the project in is not part
         // of the board's life, so it takes no time.
@@ -221,6 +232,7 @@ void EMSCRIPTEN_KEEPALIVE sim_main(int cause, uint32_t seed, const char *program
         }
 
         mp_printf(MP_PYTHON_PRINTER, "MPY: soft reboot\n");
+        mod_network_deinit();
         machine_pwm_deinit_all();
         machine_pin_deinit();
         machine_uart_deinit_all();

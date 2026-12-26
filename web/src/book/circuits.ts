@@ -132,6 +132,14 @@ class Bench {
     this.toPico(`j${col + 2}`, "GP21", ORANGE, true);
     this.toPico(`j${col + 3}`, "GP20", BLUE, true);
   }
+  /** The temperature and humidity sensor, on I2C0. */
+  climate(col: number) {
+    this.plug("aht20", "aht20", "g", col);
+    this.v3(`j${col}`);
+    this.gnd(`j${col + 1}`);
+    this.toPico(`i${col + 2}`, "GP21", ORANGE, true);
+    this.toPico(`i${col + 3}`, "GP20", BLUE, true);
+  }
   /** A supply at the top left, on the upper rails. */
   supply(voltage: number) {
     this.add("dc", "battery", 1, -7, { voltage });
@@ -273,11 +281,7 @@ export const CIRCUITS: Record<string, (b: Bench) => void> = {
     b.oled();
     b.led(15, 34);
     b.button(17, 6);
-    b.plug("aht20", "aht20", "g", 36);
-    b.v3("j36");
-    b.gnd("j37");
-    b.toPico("i38", "GP21", ORANGE, true);
-    b.toPico("i39", "GP20", BLUE, true);
+    b.climate(36);
     b.plug("ds18b20", "ds18b20", "g", 26);
     b.parts.push({ id: "r4k7", kind: "resistor", x: 28, y: ROWS.i, props: { ...PART_BY_KIND.resistor.props, ohms: "4.7k" } });
     b.gnd("j26");
@@ -463,6 +467,37 @@ export const CIRCUITS: Record<string, (b: Bench) => void> = {
       b.wire(`${id}.V+`, b.rail("tp", x + 1), RED);
       b.toPico(`${id}.SIG`, gp, ORANGE);
     });
+  },
+  desk: (b) => {
+    ledAndButton(b);
+    b.supply(5);
+    b.add("servo1", "servo", 50, -10);
+    b.wire("servo1.GND", b.rail("tn", 50), BLACK);
+    b.wire("servo1.V+", b.rail("tp", 51), RED);
+    b.toPico("servo1.SIG", "GP4", ORANGE);
+  },
+  envmon: (b) => {
+    b.oled();
+    b.led(15, 25);
+    b.button(17, 4);
+    b.climate(33);
+    b.plug("ldr", "ldr", "g", 19);
+    b.parts.push({ id: "r10k", kind: "resistor", x: 16, y: ROWS.h, props: { ...PART_BY_KIND.resistor.props, ohms: "10k" } });
+    b.v3("j20");
+    b.gnd("j15");
+    b.toPico("i19", "GP27");
+  },
+  node: (b) => {
+    b.button(17, 6);
+    b.climate(33);
+    // The cell's voltage, halved by two 1 MΩ resistors.
+    b.add("dc", "battery", 12, 24, { voltage: 3.9 });
+    b.parts.push({ id: "r1", kind: "resistor", x: 16, y: ROWS.h, props: { ...PART_BY_KIND.resistor.props, ohms: "1M" } });
+    b.parts.push({ id: "r2", kind: "resistor", x: 20, y: ROWS.i, props: { ...PART_BY_KIND.resistor.props, ohms: "1M" } });
+    b.wire("dc.+", "j15", RED, [{ x: 13, y: 30.6 }, { x: 11, y: 30.6 }, { x: 11, y: 21.5 }, { x: 16, y: 21.5 }]);
+    b.wire("dc.-", "bn19", BLACK, [{ x: 16, y: 30.6 }, { x: 20, y: 30.6 }]);
+    b.gnd("j23");
+    b.toPico("j19", "GP28", GREEN);
   },
   hall: (b) => {
     b.pot(26, 36);

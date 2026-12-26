@@ -15,7 +15,7 @@ export interface Program {
   /** Other files: path below `examples/`, path on the board. */
   data: [string, string][];
   /** What the simulator does not have yet. */
-  needs?: "wifi" | "ble" | "pio" | "thread" | "viper";
+  needs?: "ble" | "ai" | "pio" | "thread" | "viper";
 }
 
 export interface Chapter {
@@ -25,7 +25,7 @@ export interface Chapter {
 }
 
 export const chapterTitle = (id: string): string => tr((CHAPTERS as string[][]).find((c) => c[0] === id)?.[1] ?? id);
-/** Chapters whose circuit is wired up already ("bare": needs none, or the network, which is not there yet). */
+/** Chapters whose circuit is wired up already ("bare": needs none). */
 const wiring = (id: string): string => (CHAPTERS as string[][]).find((c) => c[0] === id)?.[2] ?? "bare";
 export const wired = (id: string) => wiring(id) !== "bare";
 /** Chapters that only use the board itself. */
@@ -77,6 +77,11 @@ const once = <T,>(load: () => Promise<T>) => {
 
 export const bookIndex = once(async () => (await get("index.json")).json() as Promise<Chapter[]>);
 export const bookLib = once(async () => (await get("lib.json")).json() as Promise<Record<string, string>>);
+/** What mip can install: package, path in /lib, source. */
+export const packages = once(async () => (await get("packages.json")).json() as Promise<Record<string, Record<string, string>>>);
+
+/** Files of this folder are not on the board: they are what the PC hands out in chapter 28. */
+export const RELEASE = "release/";
 
 /** A textbook program with its chapter's circuit. */
 export async function openProgram(chapter: Chapter, program: Program): Promise<Project> {
@@ -121,12 +126,19 @@ const assets = new Map<string, ArrayBuffer>();
 /** Everything copied to the board before the program runs: the library, data files, the project's own. */
 export async function boardFiles(project: Project): Promise<BoardFile[]> {
   const files = new Map<string, Uint8Array<ArrayBuffer>>();
-  for (const [path, text] of Object.entries(await bookLib())) files.set(path, encoder.encode(text));
+  const installs = project.files.some((f) => /\bmip\.install\(/.test(f.text));
+  for (const [path, text] of Object.entries(await bookLib())) {
+    // Not there yet for a program that installs it itself.
+    if (!(installs && path.startsWith("lib/umqtt/"))) files.set(path, encoder.encode(text));
+  }
   for (const { url, path } of project.assets ?? []) {
     let data = assets.get(url);
     if (!data) assets.set(url, (data = await (await get(url)).arrayBuffer()));
     files.set(path, new Uint8Array(data.slice(0)));
   }
-  for (const { path, text } of project.files) files.set(path, encoder.encode(text));
+  for (const { path, text } of project.files) if (!path.startsWith(RELEASE)) files.set(path, encoder.encode(text));
+  const entry = project.files.find((f) => f.path === project.entry);
+  // "Save it as main.py": then it also starts again after a reset or deep sleep.
+  if (entry && !files.has("main.py") && /main\.py로 저장/.test(entry.text.split("\n", 3).join("\n"))) files.set("main.py", encoder.encode(entry.text));
   return [...files].map(([path, data]) => ({ path: `/${path}`, data }));
 }

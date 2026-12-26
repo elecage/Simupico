@@ -9,10 +9,12 @@ export class BoardHost {
     /**
      * @param {import("../crates/board/pkg/simupico_board.js").Board} board
      * @param {{path: string, data: Uint8Array}[]} files written before boot.py
+     * @param {import("./net/network.mjs").Network} net what the radio reaches
      */
-    constructor(board, files) {
+    constructor(board, files, net) {
         this.board = board;
         this.files = files;
+        this.net = net;
         /** The MicroPython module; set once it is instantiated. */
         this.module = undefined;
         this.now = 0;
@@ -100,6 +102,26 @@ export class BoardHost {
 
     bitstream(now, pin, timing, data) {
         this.board.bitstream(now, pin, timing.slice(), data.slice());
+    }
+
+    wifi(now, what, data) {
+        return this.net.wifi(now, what, data);
+    }
+
+    wifiStations() {
+        return this.net.stations();
+    }
+
+    netTx(now, itf, frame) {
+        return this.net.tx(now, itf, frame);
+    }
+
+    netNext(now) {
+        return this.net.next(now);
+    }
+
+    netRx(now) {
+        return this.net.rx(now);
     }
 
     // For the page or a test to override.

@@ -24,9 +24,66 @@ export interface BoardFile {
   data: Uint8Array<ArrayBuffer>;
 }
 
+/** What the machines around the board show (`Lab.snapshot()` in host/net/lab.mjs). */
+export interface NetView {
+  /** Time of the network (ms); it goes on when the board restarts. */
+  now: number;
+  router: { on: boolean; ssid: string; password: string; rssi: number };
+  board: { joined: boolean; ip: string | null; name: string; mac: string | null };
+  ap: { ssid: string; open: boolean } | null;
+  phone: { ip: string; onAp: boolean };
+  pcLog: { at: number; kind: "http"; from: string; text: string }[];
+  streams: { port: number; packets: number; bytes: number; last: Uint8Array; from: string }[];
+  /** Version of the release on the PC. */
+  version: string | null;
+  anonymous: boolean;
+  clients: { id: string; topics: string[] }[];
+  messages: { at: number; broker: "home" | "public"; topic: string; payload: string; retain: boolean; from: string }[];
+  entities: Entity[];
+}
+
+/** One thing Home Assistant shows of a device. */
+export interface Entity {
+  id: string;
+  component: string;
+  name: string;
+  device: string;
+  unit: string;
+  on: string;
+  state: string | null;
+  online: boolean;
+}
+
+/** What a person does in the network. */
+export type NetAction =
+  | { do: "router"; change: Partial<NetView["router"]> }
+  | { do: "home" }
+  | { do: "anonymous"; on: boolean }
+  | { do: "command"; id: string; value: boolean | string }
+  | { do: "publish"; broker: "home" | "public"; topic: string; payload: string; retain: boolean }
+  | { do: "release"; files: Record<string, string>; version: string; key: string }
+  /** The phone joins the board's access point: answers `null` or what went wrong. */
+  | { do: "join"; password: string; id: number }
+  | { do: "fetch"; request: PhoneRequest; id: number };
+
+export interface PhoneRequest {
+  url: string;
+  method?: string;
+  headers?: Record<string, string>;
+  body?: string;
+}
+export type PhoneAnswer = { ms: number } & ({ status: number; headers: Record<string, string>; body: Uint8Array } | { error: string });
+
 export type ToWorker =
   | { type: "circuit"; circuit: string; catalog: string; signals: string }
   | { type: "run"; files: BoardFile[]; program: string }
+  /** What mip finds on the virtual Internet. */
+  | { type: "packages"; packages: Record<string, Record<string, string>> }
+  /** Another project: the machines of the network forget the last one. */
+  | { type: "newNet" }
+  | { type: "net"; action: NetAction }
+  /** Ends the deep sleep now, as if its time had passed. */
+  | { type: "wake" }
   | { type: "stop" }
   | { type: "pause"; paused: boolean }
   /** Forget what programs wrote to the board's flash. */
@@ -42,4 +99,6 @@ export type FromWorker =
   | { type: "ready" }
   | { type: "failed"; message: string }
   | { type: "frame"; frame: SimFrame; out: string }
-  | { type: "state"; state: RunState };
+  | { type: "state"; state: RunState }
+  | { type: "net"; net: NetView }
+  | { type: "answer"; id: number; answer: unknown };

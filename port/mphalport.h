@@ -2,6 +2,7 @@
 #define SIMUPICO_MPHALPORT_H
 
 #include "py/mpconfig.h"
+#include "py/ringbuf.h"
 #include "simsdk.h"
 
 #define MICROPY_BEGIN_ATOMIC_SECTION() save_and_disable_interrupts()
@@ -12,6 +13,7 @@
     sim_wait_until_ns((ms) < 0 ? UINT64_MAX : sim_time_ns() + (uint64_t)(ms) * 1000000)
 
 extern int mp_interrupt_char;
+extern ringbuf_t stdin_ringbuf;
 void mp_hal_set_interrupt_char(int c);
 void mp_hal_time_ns_set_from_rtc(void);
 void mp_hal_get_random(size_t n, uint8_t *buf);

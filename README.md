@@ -5,7 +5,12 @@
 실험은 「라즈베리파이 피코 2W 레이드」를 따라갑니다.
 
 교재의 프로그램을 골라 열면 배선된 회로가 함께 나옵니다. 코드를 고쳐 실행하고, 버튼과 가변저항을 만지고, 시리얼 콘솔로 보드와 대화합니다.
-컴퓨터와 스마트폰에서 씁니다. Wi-Fi, 블루투스, PIO는 아직 없습니다. 만들 순서는 [docs/plan.md](docs/plan.md)에 있습니다.
+컴퓨터와 스마트폰에서 씁니다.
+
+Wi-Fi 실습은 시뮬레이터 안의 가상 공유기에서 합니다. 피코가 띄운 웹 페이지를 가상 휴대폰으로 열고, MQTT로 홈 어시스턴트와 주고받고,
+PC에서 새 버전을 보내 봅니다. 여러분의 Wi-Fi와 인터넷에는 접속하지 않습니다.
+
+블루투스와 PIO는 아직 없습니다. 만들 순서는 [docs/plan.md](docs/plan.md)에 있습니다.
 
 ## 어떻게 동작하나
 
@@ -57,4 +62,5 @@ npm run test:book
 
 ## 라이선스
 
-MIT. 교재의 예제 코드도 MIT이고, 함께 든 한글 글꼴은 SIL OFL 1.1입니다([book/README.md](book/README.md)). MicroPython은 MIT 라이선스이고, 저작권은 각 저작자에게 있습니다.
+MIT. 교재의 예제 코드도 MIT이고, 함께 든 한글 글꼴은 SIL OFL 1.1입니다([book/README.md](book/README.md)). MicroPython은 MIT, lwIP는 BSD 라이선스이고, 저작권은 각 저작자에게 있습니다.
+무선 칩 드라이버(cyw43-driver)는 라이선스 때문에 쓰지 않고 새로 만들었습니다([docs/architecture.md](docs/architecture.md#네트워크)).

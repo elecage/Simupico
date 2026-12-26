@@ -91,6 +91,38 @@ main { grid-area: main; position: relative; min-width: 0; min-height: 0; }
 .console form input { flex: 1; }
 .console-error { margin: 6px 8px 0; text-align: left; color: var(--danger); border-color: var(--danger); }
 
+/* The network */
+.wide.with-net { grid-template: "bar bar bar bar" auto "lib main main code" minmax(0, 1fr) "lib console net code" minmax(0, 1fr) / 170px minmax(0, 1fr) minmax(0, 1.2fr) minmax(320px, 32vw); }
+.wide .side-net { grid-area: net; border-left: 1px solid var(--border); }
+.side-net { min-width: 0; min-height: 0; display: grid; }
+.net { display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--panel); border-top: 1px solid var(--border); }
+.net-body { flex: 1; min-height: 0; overflow: auto; padding: 8px 10px; }
+.net-body p { margin: 4px 0 8px; }
+.net .prop { margin: 8px 0; }
+.net-row, .net-form { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 8px; }
+.net-row > * { flex: 1 1 130px; }
+.net-row .prop { margin: 4px 0; }
+.net-form h3, .net-form p, .net-form .hint { flex: 1 0 100%; margin: 0; }
+.net-form input:not([type="checkbox"]) { flex: 1 1 110px; }
+.net-form select, .net-form input[aria-label] { max-width: 100%; }
+.net textarea { width: 100%; font: 13px ui-monospace, Menlo, Consolas, monospace; padding: 5px 8px; border: 1px solid var(--border); border-radius: 6px; background: var(--bg); color: var(--text); }
+.net summary { cursor: pointer; color: var(--muted); font-size: 13px; }
+.net input[type="range"] { width: 100%; padding: 0; }
+.phone { display: flex; flex-direction: column; min-height: 100%; }
+.phone iframe { flex: 1 0 260px; width: 100%; border: 1px solid var(--border); border-radius: 8px; background: #fff; color-scheme: light; }
+.phone pre { margin: 6px 0; padding: 8px 10px; overflow: auto; border-radius: 8px; background: var(--bg); font-size: 13px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.request { margin-bottom: 6px; }
+.net-log { list-style: none; margin: 0 0 10px; padding: 0; }
+.net-log li { display: grid; gap: 2px; padding: 5px 0; border-top: 1px solid var(--border); }
+.net-log code, .net p code { font: 13px ui-monospace, Menlo, Consolas, monospace; overflow-wrap: anywhere; }
+.net-log small { color: var(--muted); }
+.net .topic { justify-self: start; min-height: 0; padding: 0; border: 0; background: none; color: var(--accent); text-align: left; overflow-wrap: anywhere; }
+.ha-card { margin-bottom: 10px; padding: 4px 12px 6px; border: 1px solid var(--border); border-radius: 10px; }
+.ha-row { display: flex; justify-content: space-between; align-items: center; gap: 10px; min-height: 34px; }
+.ha-row em { color: var(--muted); font-style: normal; }
+.ha-row input[type="range"] { width: 130px; vertical-align: middle; }
+.dot.on { background: #2e9e5b; }
+
 .notice { position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); z-index: 20; display: flex; gap: 12px; align-items: center; max-width: 92vw; padding: 10px 14px; border-radius: 10px; background: var(--panel); border: 1px solid var(--danger); box-shadow: 0 6px 24px #0004; }
 
 dialog.book { width: min(760px, 96vw); max-height: 88dvh; padding: 0 18px 18px; border: 1px solid var(--border); border-radius: 12px; background: var(--panel); color: var(--text); }
@@ -120,10 +152,10 @@ dialog.book header, .add-part header { display: flex; justify-content: space-bet
 .narrow button, .narrow .file-btn { min-height: 40px; }
 .narrow .swatch { width: 36px; height: 36px; min-height: 36px; }
 .narrow .side { grid-area: main; display: grid; min-width: 0; min-height: 0; }
-.narrow .console form input, .narrow .cm-editor { font-size: 16px; }
+.narrow .console form input, .narrow .cm-editor, .narrow .net :is(input, select, textarea) { font-size: 16px; }
 .narrow .code-tools { flex-wrap: nowrap; overflow-x: auto; }
 .narrow .code-tools button { flex: none; }
-.tabs { grid-area: tabs; display: grid; grid-template-columns: repeat(3, 1fr); background: var(--panel); border-top: 1px solid var(--border); padding-bottom: env(safe-area-inset-bottom); }
+.tabs { grid-area: tabs; display: grid; grid-template-columns: repeat(4, 1fr); background: var(--panel); border-top: 1px solid var(--border); padding-bottom: env(safe-area-inset-bottom); }
 .tabs button { position: relative; border: 0; border-radius: 0; min-height: 50px; background: transparent; color: var(--muted); }
 .tabs button[aria-current] { color: var(--accent); font-weight: 700; box-shadow: inset 0 3px var(--accent); }
 .dot { display: inline-block; width: 8px; height: 8px; margin-left: 5px; border-radius: 50%; background: var(--danger); }

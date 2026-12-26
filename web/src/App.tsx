@@ -15,6 +15,8 @@ import { download, lastProject, newProjectId, parse, saveInBrowser, serialize, t
 import { typingIn } from "./editor/typing";
 import { t } from "./i18n";
 import { LangSelect } from "./i18n/LangSelect";
+import { NetPanel } from "./net/NetPanel";
+import { netTab, type NetTab } from "./net/uses";
 import { PART_BY_KIND, PARTS } from "./parts";
 import { partVisuals, useRunner } from "./sim/useRunner";
 import { warningText } from "./sim/warnings";
@@ -24,7 +26,7 @@ const fresh = (p: Project, name: string): Saved => ({ ...p, id: newProjectId(), 
 const SAVE_MS = 500;
 const CATEGORIES = [...new Set(PARTS.map((p) => p.category))];
 
-type View = "circuit" | "code" | "console";
+type View = "circuit" | "code" | "console" | "net";
 
 export function App() {
   const narrow = useNarrow();
@@ -42,9 +44,12 @@ export function App() {
   const [editing, setEditing] = useState(false);
   const [adding, setAdding] = useState(false);
   const [wireFrom, setWireFrom] = useState<PinRef | null>(null);
+  /** Open or closed by the student; until then as the project needs it. */
+  const [netOpen, setNetOpen] = useState<boolean | null>(null);
+  const [netAt, setNetAt] = useState<NetTab | null>(null);
   const viewCenter = useRef({ x: 30, y: 10 });
   const runner = useRunner(project);
-  const { screen, state, erase } = runner;
+  const { screen, state, erase, newNet } = runner;
 
   /** A change by the student: kept in "my projects". */
   const setProject = useCallback((f: Saved | ((p: Saved) => Saved)) => {
@@ -62,6 +67,9 @@ export function App() {
     (p: Saved) => {
       runner.stop();
       erase();
+      newNet();
+      setNetOpen(null);
+      setNetAt(null);
       clearHistory();
       setRaw(p);
       setFitKey((k) => k + 1);
@@ -72,7 +80,7 @@ export function App() {
       setNotice(null);
       screen.clear();
     },
-    [runner.stop, erase, clearHistory, screen],
+    [runner.stop, erase, newNet, clearHistory, screen],
   );
 
   /** False until the project of the last visit (or of the address) is there: nothing is saved over it. */
@@ -246,6 +254,9 @@ export function App() {
   );
   const original = useCallback((path: string) => originalText(latest.current, path), []);
 
+  const usedNet = useMemo(() => netTab(project.files), [project.files]);
+  const showNet = narrow ? view === "net" : (netOpen ?? usedNet !== null);
+
   const status = runner.failure
     ? t("오류: {message}", { message: runner.failure })
     : !runner.ready
@@ -289,7 +300,7 @@ export function App() {
   const inspector = <Inspector project={project} setProject={setProject} selected={selected} onDelete={deleteSelected} />;
 
   return (
-    <div className={`app ${narrow ? "narrow" : "wide"}`} data-view={view} data-state={state}>
+    <div className={`app ${narrow ? "narrow" : "wide"}${showNet ? " with-net" : ""}`} data-view={view} data-state={state}>
       <header className="toolbar">
         <h1>Simupico</h1>
         <button onClick={() => setDialog(true)}>{t("열기")}</button>
@@ -310,7 +321,9 @@ export function App() {
           {status}
           {speed !== null && <b title={t("이 기기가 실제 시간을 따라가지 못합니다")}> · {t("속도 {n}%", { n: speed })}</b>}
         </span>
+        {state === "sleep" && <button onClick={runner.wake} title={t("잠든 시간이 다 지난 것처럼 바로 다시 시작합니다")}>{t("지금 깨우기")}</button>}
         <span className="spacer" />
+        <button className="wide-only" aria-pressed={showNet} onClick={() => setNetOpen(!showNet)}>{t("네트워크")}{runner.net?.board.ip && <span className="dot on" />}</button>
         <LangSelect />
       </header>
 
@@ -395,11 +408,16 @@ export function App() {
             onError={() => showError(true)}
           />
         </div>
+        {(showNet || narrow) && (
+          <div className="side-net" hidden={!showNet}>
+            <NetPanel runner={runner} project={project} tab={netAt ?? usedNet ?? "router"} setTab={setNetAt} />
+          </div>
+        )}
       </div>
 
       {narrow && (
         <nav className="tabs">
-          {([["circuit", t("회로")], ["code", t("코드")], ["console", t("시리얼")]] as const).map(([v, label]) => (
+          {([["circuit", t("회로")], ["code", t("코드")], ["console", t("시리얼")], ["net", t("네트워크")]] as const).map(([v, label]) => (
             <button key={v} aria-current={view === v ? "page" : undefined} onClick={() => setView(v)}>
               {label}
               {v === "code" && failed && view !== "code" && <span className="dot" />}

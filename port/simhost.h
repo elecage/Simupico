@@ -23,6 +23,20 @@ void js_spi(double now, int id, int sck, int mosi, int miso, int hz, int mode, c
 void js_bitstream(double now, int pin, const uint32_t *timing_ns, const uint8_t *buf, size_t len);
 void js_stdout(const char *str, size_t len);
 
+// Wi-Fi. Network interface 0 is the station, 1 the access point. js_net_rx
+// returns what has arrived by now, one at a time: a kind << 16 and its length,
+// or 0. The others return the time of the radio's next event, or an answer.
+enum { SIM_NET_FRAME_STA, SIM_NET_FRAME_AP, SIM_NET_JOINED, SIM_NET_LINK, SIM_NET_SCAN, SIM_NET_SCAN_DONE };
+enum {
+    SIM_WIFI_ON, SIM_WIFI_OFF, SIM_WIFI_JOIN, SIM_WIFI_LEAVE, SIM_WIFI_SCAN, SIM_WIFI_AP,
+    SIM_WIFI_RSSI, SIM_WIFI_CHANNEL, SIM_WIFI_PM,
+};
+double js_wifi(double now, int what, const uint8_t *data, size_t len);
+int js_wifi_stations(uint8_t *macs, int max);
+double js_net_tx(double now, int itf, const uint8_t *frame, size_t len);
+double js_net_next(double now);
+int js_net_rx(double now, uint8_t *buf, size_t max);
+
 // May suspend the program: to keep to real time, or while paused.
 // Returns the time at which the host wants control again.
 double js_yield(double now);

@@ -11,6 +11,7 @@ FROZEN_MANIFEST = manifest.py
 include $(TOP)/py/py.mk
 MICROPY_VFS_FAT = 1
 MICROPY_VFS_LFS2 = 1
+MICROPY_PY_LWIP = 1
 include $(TOP)/extmod/extmod.mk
 
 CC = emcc
@@ -20,11 +21,12 @@ RP2 = $(TOP)/ports/rp2
 
 LJ ?= -s SUPPORT_LONGJMP=wasm
 OPT ?= -O3
-INC += -I. -I$(TOP) -I$(BUILD) -I$(BUILD)/sdk -I$(RP2)
+INC += -I. -I$(TOP) -I$(BUILD) -I$(BUILD)/sdk -I$(RP2) -I$(RP2)/lwip_inc
 CFLAGS += -std=gnu11 -Wall -Wno-unused-function $(INC) $(LJ) $(OPT)
 CFLAGS += -DNDEBUG
 
-SRC_C = main.c sim.c board.c \
+SRC_C = main.c sim.c board.c wifi.c \
+	shared/netutils/dhcpserver.c \
 	shared/readline/readline.c \
 	shared/runtime/interrupt_char.c \
 	shared/runtime/mpirq.c \
@@ -67,9 +69,12 @@ $(HEADER_BUILD)/pins.h $(BUILD)/pins_board.c: $(RP2)/boards/make-pins.py
 		--prefix $(RP2)/boards/rp2_prefix.c --num-gpios 30 --num-ext-gpios 3 \
 		--output-source $(BUILD)/pins_board.c --output-header $(HEADER_BUILD)/pins.h
 
-$(BUILD)/pins_board.o: $(BUILD)/pins_board.c
+$(BUILD)/pins_board.o: $(BUILD)/pins_board.c $(HEADER_BUILD)/qstrdefs.generated.h
 	$(ECHO) "CC $<"
 	$(Q)$(CC) $(CFLAGS) -c -o $@ $<
+
+# It tells of new clients on a serial port that a Pico does not have.
+$(BUILD)/shared/netutils/dhcpserver.o: CFLAGS += -Dprintf=sim_no_printf
 
 QSTR_GLOBAL_REQUIREMENTS += $(HEADER_BUILD)/pins.h $(BUILD)/sdk/.done
 $(OBJ): | $(HEADER_BUILD)/pins.h $(BUILD)/sdk/.done

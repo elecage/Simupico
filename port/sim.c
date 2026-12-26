@@ -5,6 +5,7 @@
 #include "py/mphal.h"
 #include "simsdk.h"
 #include "simhost.h"
+#include "wifi.h"
 
 // Rough cost of one bytecode on a 150 MHz Cortex-M33 running from cached flash.
 // Everything a bytecode calls in C is included, so it is an average, not a
@@ -228,6 +229,7 @@ static void uart_raise(uart_inst_t *u, uint32_t bits) {
 static uint64_t next_event(void) {
     uint64_t t = MIN(hw_next, yield_at);
     t = MIN(t, wdt_at);
+    t = MIN(t, sim_net_next());
     int a = next_alarm();
     if (a >= 0) {
         t = MIN(t, alarms[a].at);
@@ -261,6 +263,7 @@ static void handle_events(uint64_t now) {
     }
     run_irqs();
     if (!irq_off && !in_isr) {
+        sim_net_service(now);
         int a;
         while ((a = next_alarm()) >= 0 && alarms[a].at <= now) {
             fire_alarm(a);
@@ -272,6 +275,7 @@ static void handle_events(uint64_t now) {
     if (yield_at <= now) {
         yield_at = from_js(js_yield((double)now));
         note_edges();
+        sim_net_look();
     }
 }
 

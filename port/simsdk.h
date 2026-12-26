@@ -296,4 +296,6 @@ bool uart_is_writable(uart_inst_t *u);
 uint16_t sim_uart_get(uart_inst_t *u);
 void sim_uart_put(uart_inst_t *u, uint8_t byte);
 
+#define get_rand_32() sim_random()
+
 #endif

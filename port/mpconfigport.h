@@ -31,12 +31,14 @@
 #define MICROPY_PY_SYS_PLATFORM "rp2"
 
 #define MICROPY_EPOCH_IS_1970 (1)
-#define MICROPY_PY_OS_DUPTERM (0)
+#define MICROPY_PY_OS_DUPTERM (1)
+#define MICROPY_PY_OS_DUPTERM_NOTIFY (1)
 #define MICROPY_PY_OS_SYNC (1)
 #define MICROPY_PY_OS_UNAME (1)
 #define MICROPY_PY_OS_URANDOM (1)
 #define MICROPY_PY_RE_MATCH_GROUPS (1)
 #define MICROPY_PY_RE_MATCH_SPAN_START_END (1)
+// The board has MD5 and SHA-1 from the TLS library, which is not here.
 #define MICROPY_PY_HASHLIB_MD5 (0)
 #define MICROPY_PY_HASHLIB_SHA1 (0)
 #define MICROPY_PY_CRYPTOLIB (0)
@@ -87,6 +89,25 @@
 #define MICROPY_VM_HOOK_OP ++sim_ops;
 #define MICROPY_VM_HOOK_LOOP sim_poll();
 #define MICROPY_VM_HOOK_RETURN sim_poll();
+
+// Wireless: MICROPY_PY_LWIP comes from the Makefile, the chip's driver is wifi.c.
+// The real driver's sources stay out: see lib/cyw43-driver/src/cyw43.h.
+#define MICROPY_PY_NETWORK (1)
+#define MICROPY_PY_NETWORK_CYW43 (1)
+#define PICO_PROGRAM_NAME "firmware" // gives network.STAT_*
+#define MICROPY_PY_NETWORK_PPP_LWIP (0)
+#define MICROPY_PY_NETWORK_HOSTNAME_DEFAULT "Pico2W"
+#define MICROPY_PY_SOCKET (1)
+#define MICROPY_PY_WEBSOCKET (1)
+#define MICROPY_PY_WEBREPL (1)
+#define MICROPY_PORT_NETWORK_INTERFACES
+#define MICROPY_PY_LWIP_ENTER lwip_lock_acquire();
+#define MICROPY_PY_LWIP_REENTER lwip_lock_acquire();
+#define MICROPY_PY_LWIP_EXIT lwip_lock_release();
+#define MICROPY_PY_LWIP_POLL_HOOK lwip_poll_hook();
+void lwip_lock_acquire(void);
+void lwip_lock_release(void);
+void lwip_poll_hook(void);
 
 #define MP_STATE_PORT MP_STATE_VM
 #define MP_SSIZE_MAX (0x7fffffff)

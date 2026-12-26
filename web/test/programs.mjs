@@ -47,6 +47,12 @@ const PRINTS = {
     "ch13_tc_basic.py": { out: /써모커플 +25\.00 °C +냉접점 +25\.00/ },
     "ch15_two_sensors.py": { out: /A +49\.\d cm +B +49\.\d cm/ },
     "ch19_homing.py": { seconds: 8, press: [[1500, "limit", true], [1900, "limit", false], [3500, "limit", true], [3501, "limit", false]], out: /원점 복귀 완료/ },
+    "ch24_ntp.py": { out: /2026-06-01/ },
+    "ch26_publish.py": { seconds: 9, broker: /"payload":"\d+\.\d+"/ },
+    "ch30_stream_wifi.py": { udp: 5005 },
+    "ch33_emg_stream.py": { udp: 5006 },
+    "ch40_basic.py": { broker: /envmon\/humidity/ },
+    "ch42_basic.py": { out: /보냄: \d+\.\d°C \d+%/, broker: /homeassistant\/sensor/ },
     "ch30_imu_read.py": { out: /가속도 .* 1\.0\d g/ },
     "ch33_emg_sampling.py": { out: /RMS +\d+\.\d/ },
     "ch41_bpm_basic.py": { out: /심박 7[0-4] bpm/ },
@@ -95,7 +101,7 @@ export { busCatalog, boardSignals } from "/src/parts/index.ts";`);
     const { run } = await import("../../tests/headless.mjs");
     const lib = Object.fromEntries(Object.entries(JSON.parse(read("lib.json"))).map(([f, s]) => [`/${f}`, s]));
     parentPort.on("message", async ({ name, files, entry, drawn, first, before, prints }) => {
-        const all = (list) => ({ ...lib, ...Object.fromEntries(list.map(([f, to]) => [`/${to}`, read(f)])) });
+        const all = (list) => ({ ...lib, ...Object.fromEntries(list.filter(([, to]) => !to.startsWith("release/")).map(([f, to]) => [`/${to}`, read(f)])) });
         // (Until it ends: longer than the program that is looked at.)
         const flash = first && (await run(all(first), { seconds: 20, program: before, drawn })).flash();
         const r = await run(all(files), {
@@ -104,13 +110,20 @@ export { busCatalog, boardSignals } from "/src/parts/index.ts";`);
         });
         const error = /^(\w*(Error|Exception)\b.*)$/m.exec(r.out.slice(Math.max(0, r.out.lastIndexOf("Traceback"))));
         const at = [...r.out.matchAll(/File "([^"]+)", line (\d+)/g)].at(-1);
-        const silent = !!prints && !prints.out.test(r.out);
+        const { lab } = r.host;
+        // What the board sent last is still on its way.
+        lab.net.pass(200);
+        const silent = !!prints && !(
+            (!prints.out || prints.out.test(r.out)) &&
+            (!prints.broker || prints.broker.test(JSON.stringify(lab.messages))) &&
+            (!prints.udp || lab.streams.get(prints.udp)?.packets > 20)
+        );
         parentPort.postMessage({
             name,
             warnings: JSON.parse(r.board.warnings()),
             silent,
             problem: r.failure ? `crash ${r.failure}`
-                : silent ? `does not print ${prints.out}: ${JSON.stringify(r.out.slice(-200))}`
+                : silent ? `does not print or send ${prints.out ?? prints.broker ?? prints.udp}: ${JSON.stringify(r.out.slice(-200))}`
                 : r.out.includes("Traceback") ? `${error?.[1].trim()} (${at?.[1]}:${at?.[2]})` : undefined,
         });
     });

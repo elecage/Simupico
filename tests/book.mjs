@@ -10,7 +10,9 @@ import { fileURLToPath } from "node:url";
 
 const SELF = fileURLToPath(import.meta.url);
 const BOOK = fileURLToPath(new URL("../book", import.meta.url));
-const DRIVERS = fileURLToPath(new URL("../port/upstream/lib/micropython-lib/micropython/drivers", import.meta.url));
+const MPY_LIB = fileURLToPath(new URL("../port/upstream/lib/micropython-lib/micropython", import.meta.url));
+const DRIVERS = `${MPY_LIB}/drivers`;
+const OWN = fileURLToPath(new URL("../web/board", import.meta.url));
 const STATUS = path.join(BOOK, "status.json");
 const SECONDS = 4;
 const HOST_LIMIT_MS = 60_000;
@@ -24,6 +26,9 @@ function boardFiles(program) {
         "/lib/ssd1306.py": fs.readFileSync(`${DRIVERS}/display/ssd1306/ssd1306.py`),
         "/lib/sh1106.py": fs.readFileSync(new URL("../drivers/sh1106.py", import.meta.url)),
         "/lib/sdcard.py": fs.readFileSync(`${DRIVERS}/storage/sdcard/sdcard.py`),
+        "/lib/umqtt/simple.py": fs.readFileSync(`${MPY_LIB}/umqtt.simple/umqtt/simple.py`),
+        "/secrets.py": fs.readFileSync(`${OWN}/secrets.py`),
+        "/secrets.json": fs.readFileSync(`${OWN}/secrets.json`),
     };
     const folder = path.dirname(program);
     const apps = fs.readdirSync(folder).map((name) => `${folder}/${name}/lib`);

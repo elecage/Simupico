@@ -7,7 +7,7 @@ import { myProjects, removeProject, type Saved } from "../editor/store";
 import { boardOnly, bookIndex, chapterTitle, openProgram, ownWiring, wired, type Chapter, type Program } from "./files";
 
 const NEEDS: Record<NonNullable<Program["needs"]>, string> = {
-  wifi: t("Wi-Fi 준비 중"),
+  ai: t("AI 서버 준비 중"),
   ble: t("블루투스 준비 중"),
   pio: t("PIO 준비 중"),
   thread: t("_thread 준비 중"),

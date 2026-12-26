@@ -14,6 +14,23 @@ addToLibrary({
         Module.host.bitstream(now, pin, HEAPU32.subarray(timing >> 2, (timing >> 2) + 4), HEAPU8.subarray(buf, buf + len)),
     js_stdout: (p, len) => Module.host.stdout(HEAPU8.slice(p, p + len)),
 
+    js_wifi: (now, what, p, len) => Module.host.wifi(now, what, HEAPU8.slice(p, p + len)),
+    js_wifi_stations: (p, max) => {
+        const macs = Module.host.wifiStations().slice(0, max);
+        macs.forEach((mac, i) => HEAPU8.set(mac, p + 6 * i));
+        return macs.length;
+    },
+    js_net_tx: (now, itf, p, len) => Module.host.netTx(now, itf, HEAPU8.slice(p, p + len)),
+    js_net_next: (now) => Module.host.netNext(now),
+    js_net_rx: (now, p, max) => {
+        const got = Module.host.netRx(now);
+        if (!got || got.data.length > max) {
+            return 0;
+        }
+        HEAPU8.set(got.data, p);
+        return got.kind << 16 | got.data.length;
+    },
+
     // The host answers with a number to go on at once, or a promise of one.
     js_yield__async: true,
     js_yield: (now) => Asyncify.handleSleep((wake) => {

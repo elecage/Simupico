@@ -4,9 +4,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toCircuit, type Project } from "../editor/model";
 import { boardSignals, busCatalog } from "../parts";
 import type { VisualState } from "../parts/types";
-import { boardFiles } from "../book/files";
+import { boardFiles, packages } from "../book/files";
 import { Screen } from "../console/screen";
-import type { FromWorker, RunState, SimFrame, ToWorker } from "./protocol";
+import type { FromWorker, NetAction, NetView, PhoneAnswer, PhoneRequest, RunState, SimFrame, ToWorker } from "./protocol";
 import { takeTftPixels } from "./tftStore";
 
 export interface Runner {
@@ -26,6 +26,16 @@ export interface Runner {
   send(text: string): void;
   press(part: string, down: boolean): void;
   rotate(part: string, detents: number): void;
+  /** Ends a deep sleep now. */
+  wake(): void;
+  net: NetView | null;
+  act(action: NetAction): void;
+  /** Another project's network. */
+  newNet(): void;
+  /** A request from the phone's browser. */
+  phoneFetch(request: PhoneRequest): Promise<PhoneAnswer>;
+  /** The phone joins the board's access point: null, or why not. */
+  phoneJoin(password: string): Promise<"gone" | "password" | "address" | null>;
 }
 
 const encoder = new TextEncoder();
@@ -38,6 +48,8 @@ export function useRunner(project: Project): Runner {
   const [frame, setFrame] = useState<SimFrame | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
   const [screen] = useState(() => new Screen());
+  const [net, setNet] = useState<NetView | null>(null);
+  const asked = useRef({ last: 0, waiting: new Map<number, (answer: never) => void>() });
   const worker = useRef<Worker | null>(null);
   const send = useCallback((m: ToWorker, transfer: Transferable[] = []) => worker.current?.postMessage(m, transfer), []);
   const wanted = useRef(0);
@@ -51,6 +63,11 @@ export function useRunner(project: Project): Runner {
     worker.current = w;
     w.onmessage = ({ data: m }: MessageEvent<FromWorker>) => {
       if (m.type === "ready") setReady(true);
+      else if (m.type === "net") setNet(m.net);
+      else if (m.type === "answer") {
+        asked.current.waiting.get(m.id)?.(m.answer as never);
+        asked.current.waiting.delete(m.id);
+      }
       else if (m.type === "failed") setFailure(m.message);
       else if (m.type === "state") {
         setState(m.state);
@@ -83,8 +100,9 @@ export function useRunner(project: Project): Runner {
       send({ type: "stop" });
       screen.clear();
       try {
-        const files = await boardFiles(p);
+        const [files, found] = await Promise.all([boardFiles(p), packages()]);
         if (wanted.current !== turn) return;
+        send({ type: "packages", packages: found });
         send({ type: "run", files, program: p.entry }, files.map((f) => f.data.buffer));
       } catch (e) {
         if (wanted.current !== turn) return;
@@ -95,7 +113,23 @@ export function useRunner(project: Project): Runner {
     [send, screen],
   );
 
+  const ask = useCallback(
+    <T,>(make: (id: number) => NetAction) =>
+      new Promise<T>((resolve) => {
+        const id = ++asked.current.last;
+        asked.current.waiting.set(id, resolve);
+        send({ type: "net", action: make(id) });
+      }),
+    [send],
+  );
+
   return {
+    net,
+    act: useCallback((action: NetAction) => send({ type: "net", action }), [send]),
+    newNet: useCallback(() => send({ type: "newNet" }), [send]),
+    phoneFetch: useCallback((request: PhoneRequest) => ask<PhoneAnswer>((id) => ({ do: "fetch", request, id })), [ask]),
+    phoneJoin: useCallback((password: string) => ask<"gone" | "password" | "address" | null>((id) => ({ do: "join", password, id })), [ask]),
+    wake: useCallback(() => send({ type: "wake" }), [send]),
     state,
     ready,
     starting,

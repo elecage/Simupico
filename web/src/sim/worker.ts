@@ -1,11 +1,12 @@
 // Runs the board: MicroPython (port/) and the circuit (crates/board), kept to
 // real time, away from the page's thread.
 import { BoardHost } from "../../../host/board-host.mjs";
+import { Lab } from "../../../host/net/lab.mjs";
 import initBoard, { Board } from "../../../crates/board/pkg/simupico_board.js";
 // @ts-ignore: built by Emscripten, has no types
 import createSimupico from "../../../port/build/simupico.mjs";
 import wasmUrl from "../../../port/build/simupico.wasm?url";
-import type { BoardFile, FromWorker, PartFrame, RunState, SimFrame, ToWorker } from "./protocol";
+import type { BoardFile, FromWorker, NetAction, NetView, PartFrame, RunState, SimFrame, ToWorker } from "./protocol";
 import { attachTftPixels, tftPosted } from "./tftStore";
 
 const post = (m: FromWorker, transfer: Transferable[] = []) => (self as unknown as Worker).postMessage(m, transfer);
@@ -29,6 +30,65 @@ let paused = false;
 let flash: Uint8Array | null = null;
 let state: RunState = "off";
 
+/** The network around the board. It is there also while the board is off. */
+let lab: Lab;
+let packages: Record<string, Record<string, string>> = {};
+let labChanged = false;
+/** Seconds of deep sleep that were passed over. */
+let skipped = 0;
+const wall = () => Date.now() / 1000 + skipped;
+/** Between a reset and the next start the network runs by itself. */
+let boardOn = false;
+const NET_MS = 100;
+
+function newLab() {
+  const old = lab?.net.router;
+  lab = new Lab({ wall: wall(), packages });
+  if (old) lab.net.setRouter({ on: old.on, ssid: old.ssid, password: old.password, rssi: old.rssi });
+  lab.onChange = () => (labChanged = true);
+  labChanged = true;
+}
+
+function radioOff() {
+  boardOn = false;
+  lab.net.powerOn();
+}
+
+function act(a: NetAction) {
+  const answer = (id: number) => (value: unknown) => post({ type: "answer", id, answer: value });
+  switch (a.do) {
+    case "router":
+      return lab.net.setRouter(a.change);
+    case "home":
+      return lab.phoneHome();
+    case "anonymous":
+      lab.broker.anonymous = a.on;
+      labChanged = true;
+      return;
+    case "command":
+      return lab.command(a.id, a.value);
+    case "publish":
+      return lab.publish(a.broker, a.topic, a.payload, a.retain);
+    case "release":
+      return lab.release(a.files, a.version, a.key);
+    case "join":
+      return void lab.phoneJoin(a.password).then(answer(a.id));
+    case "fetch":
+      return void lab.fetch(a.request.url, a.request).then(answer(a.id));
+  }
+}
+
+let netTime = performance.now();
+setInterval(() => {
+  const t = performance.now();
+  // (A page in the background is called rarely.)
+  if (lab && !boardOn && !paused) lab.net.pass(Math.min(t - netTime, 5000));
+  netTime = t;
+  if (!labChanged) return;
+  labChanged = false;
+  post({ type: "net", net: lab.snapshot() as unknown as NetView });
+}, NET_MS);
+
 function setState(s: RunState) {
   if (s !== state) post({ type: "state", state: (state = s) });
 }
@@ -42,6 +102,7 @@ const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve,
 
 class PageHost extends BoardHost {
   dead = false;
+  wake = () => {};
   #out = "";
   #tail = "";
   #decoder = new TextDecoder();
@@ -76,6 +137,8 @@ class PageHost extends BoardHost {
 
   yield(now: number): number | Promise<number> {
     if (this.dead) return new Promise(() => {});
+    // The machines around know what time it is before a person acts on them.
+    lab.net.next(now);
     const t = performance.now();
     this.#frame(now, t);
     const sim = now / 1e6;
@@ -149,31 +212,42 @@ class PageHost extends BoardHost {
 
   reboot(cause: number, sleepMs: number) {
     this.#lastFrame = 0;
-    this.#frame(this.now + 1, performance.now());
+    this.#frame(Math.max(this.now, this.#frameSim) + 1, performance.now());
     this.keepFlash();
     this.dead = true;
+    radioOff();
     void (async () => {
       if (sleepMs > 0) {
         setState("sleep");
         // Without a time it sleeps until the program is started again.
-        await (Number.isFinite(sleepMs) ? sleep(sleepMs) : new Promise(() => {}));
+        await (Number.isFinite(sleepMs) ? this.#asleep(sleepMs) : new Promise(() => {}));
       }
       // A real reset: the board starts main.py by itself.
       if (current === this) void start([], "", cause);
     })();
   }
 
+  /** Ends early when the student does not want to wait. */
+  async #asleep(ms: number) {
+    const until = performance.now() + ms;
+    await Promise.race([sleep(ms), new Promise<void>((resolve) => (this.wake = resolve))]);
+    const left = until - performance.now();
+    if (left <= 0 || current !== this) return;
+    skipped += left / 1000;
+    lab.net.pass(left);
+  }
+
   /** The last words of a program that is being stopped. */
   flush() {
     this.#lastFrame = 0;
-    this.#frame(this.now + 1, performance.now());
+    this.#frame(Math.max(this.now, this.#frameSim) + 1, performance.now());
   }
 }
 
 async function start(files: BoardFile[], program: string, cause: number) {
   board.reset();
-  board.setWallClock(Date.now() / 1000 - new Date().getTimezoneOffset() * 60);
-  const host = new PageHost(board, files);
+  board.setWallClock(wall() - new Date().getTimezoneOffset() * 60);
+  const host = new PageHost(board, files, lab.net);
   current = host;
   const module = await createSimupico({
     host,
@@ -186,6 +260,9 @@ async function start(files: BoardFile[], program: string, cause: number) {
   host.module = module;
   if (flash) module.HEAPU8.set(flash, module._sim_flash_fs());
   setState("running");
+  lab.net.setWall(wall());
+  lab.net.powerOn();
+  boardOn = true;
   try {
     await module.ccall("sim_main", null, ["number", "number", "string"], [cause, crypto.getRandomValues(new Uint32Array(1))[0], program], { async: true });
   } catch (e) {
@@ -201,6 +278,7 @@ function stop() {
   }
   current.dead = true;
   current = null;
+  radioOff();
   setState("off");
 }
 
@@ -215,6 +293,18 @@ self.onmessage = async ({ data: m }: MessageEvent<ToWorker>) => {
       stop();
       paused = false;
       void start(m.files, m.program, CAUSE_POWER_ON);
+      break;
+    case "packages":
+      packages = lab.packages = m.packages;
+      break;
+    case "newNet":
+      newLab();
+      break;
+    case "net":
+      act(m.action);
+      break;
+    case "wake":
+      current?.wake();
       break;
     case "stop":
       stop();
@@ -246,6 +336,7 @@ const ready = (async () => {
     compiled = WebAssembly.compileStreaming(fetch(wasmUrl)).catch(async () => WebAssembly.compile(await (await fetch(wasmUrl)).arrayBuffer()));
     await Promise.all([initBoard(), compiled]);
     board = new Board();
+    newLab();
     post({ type: "ready" });
   } catch (e) {
     post({ type: "failed", message: String((e as Error)?.message ?? e) });

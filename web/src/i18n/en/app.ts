@@ -119,7 +119,7 @@ export const APP: Record<string, string> = {
   "{name|을/를} 지울까요? 되돌릴 수 없습니다.": "Delete {name}? This cannot be undone.",
   "「라즈베리파이 피코 2W 레이드」의 프로그램": "Programs of the textbook “Raspberry Pi Pico 2W Raid”",
   "불러오는 중…": "Loading…",
-  "Wi-Fi 준비 중": "Wi-Fi: not yet",
+  "AI 서버 준비 중": "AI services: not yet",
   "블루투스 준비 중": "Bluetooth: not yet",
   "PIO 준비 중": "PIO: not yet",
   "_thread 준비 중": "_thread: not yet",
