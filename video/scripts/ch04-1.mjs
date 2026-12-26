@@ -38,7 +38,7 @@ export default {
     { say: "이제 파란 줄 전체가 GND입니다.", do: async (v) => { await v.fit(); await v.look("tn29", "bn29", "a46"); } },
     { say: "LED의 짧은 다리가 있는 30번 줄도 파란 줄에 잇습니다.", do: (v) => v.wire("e30", "bn29") },
     { say: "남은 저항 다리는 GP15에 잇습니다. 전선은 주황색으로 하겠습니다." },
-    { say: "왼쪽 아래에서 색을 고르고", do: (v) => v.color("#fb8c00") },
+    { say: "왼쪽 아래에서 색을 선택하고", do: (v) => v.color("#fb8c00") },
     { say: "저항이 있는 35번 줄에서 시작해 빈 곳을 눌러 꺾으면서 GP15에 연결합니다.", do: (v) => v.wire("a35", "a44", [[0, -5], [9, -5]]) },
     { say: "전류가 흐르는 길을 따라가 볼까요?", do: (v) => v.fit() },
     { say: "GP15에서 나와", do: async (v) => { await v.point("a44"); await v.point("a35"); } },
@@ -87,7 +87,7 @@ export default {
     { say: "실행하니 LED가 다시 켜집니다.", do: async (v) => { await v.run(); await v.lit("led"); } },
 
     { step: "확인", say: "이제 실습을 열어 채점해 볼까요?" },
-    { say: "열기를 누르고 4장의 실습 1을 고릅니다.", do: (v) => v.openBook("꼭 필요한 전기", /실습 1\s*LED 켜기/) },
+    { say: "열기를 누르고 4장의 실습 1을 선택합니다.", do: (v) => v.openBook("꼭 필요한 전기", /실습 1\s*LED 켜기/) },
     { say: "실습에는 방금 만든 것과 같은 회로가 준비되어 있습니다.", do: (v) => v.ring("main", 2600) },
     { say: "여기에 우리가 작성한 코드를 넣고", do: (v) => v.paste(`${CODE}\n`) },
     { say: "확인하기를 누릅니다.", do: (v) => v.check() },
