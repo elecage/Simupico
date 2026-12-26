@@ -18,11 +18,11 @@ export const TIER11: Record<string, string> = {
     "1.3-inch 240×240 IPS colour display. A 7-pin module without a CS pin, so it is used in SPI mode 3 (polarity=1, phase=1). The panel is IPS: send INVON (0x21) for true colours. After reset send SLPOUT, COLMOD 0x55 and DISPON, then fill pixels with CASET, RASET and RAMWR. BLK is the backlight. VCC is 3V3.",
   "온습도 센서 (SHT31)":
     "Temperature & humidity sensor (SHT31)",
-  "정밀한 I2C 온습도 센서. 주소 0x44 (ADDR을 High로 하면 0x45). 0x24 0x00을 보내면 약 15 ms 동안 재고, 6바이트(온도 2 + CRC, 습도 2 + CRC)를 돌려줍니다. 재는 동안 읽으면 응답하지 않습니다(NACK). 센서를 누르고 있으면 손가락과 입김으로 값이 오릅니다.":
+  "정밀한 I2C 온습도 센서. 주소 0x44 (ADDR을 High로 하면 0x45). 0x24 0x00을 보내면 약 15 ms 동안 측정하고, 6바이트(온도 2 + CRC, 습도 2 + CRC)를 돌려줍니다. 측정하는 동안 읽으면 응답하지 않습니다(NACK). 센서를 누르고 있으면 손가락과 입김으로 값이 오릅니다.":
     "A precise I2C temperature and humidity sensor. Address 0x44 (0x45 with ADDR High). Send 0x24 0x00 and it measures for about 15 ms, then returns 6 bytes (temperature 2 + CRC, humidity 2 + CRC). Reading while it measures gets no answer (NACK). Hold the sensor down and your finger and breath raise the readings.",
   "적외선 온도 센서 (MLX90614)":
     "Infrared thermometer (MLX90614)",
-  "닿지 않고 온도를 재는 센서. 물체가 내는 적외선을 봅니다. 주소 0x5A, SMBus라 I2C 클럭은 100 kHz까지입니다(더 빠르면 응답하지 않습니다). RAM 0x06이 주변 온도, 0x07이 물체 온도이고, 값 × 0.02 − 273.15가 °C입니다. 마지막 바이트는 PEC(CRC-8)입니다. 손잡이로 물체의 실제 온도를 바꿉니다. 방사율(emissivity)이 1보다 작으면 주변의 적외선이 섞여 실제와 다르게 읽히고, 반짝이는 금속일수록 차이가 큽니다. 그림의 '읽힘'이 센서가 보는 온도입니다.":
+  "닿지 않고 온도를 측정하는 센서. 물체가 내는 적외선을 봅니다. 주소 0x5A, SMBus라 I2C 클럭은 100 kHz까지입니다(더 빠르면 응답하지 않습니다). RAM 0x06이 주변 온도, 0x07이 물체 온도이고, 값 × 0.02 − 273.15가 °C입니다. 마지막 바이트는 PEC(CRC-8)입니다. 손잡이로 물체의 실제 온도를 바꿉니다. 방사율(emissivity)이 1보다 작으면 주변의 적외선이 섞여 실제와 다르게 읽히고, 반짝이는 금속일수록 차이가 큽니다. 그림의 '읽힘'이 센서가 보는 온도입니다.":
     "Measures temperature without touching, from the infrared an object gives off. Address 0x5A; it is an SMBus chip, so the I2C clock may be 100 kHz at most (any faster and it does not answer). RAM 0x06 is the ambient temperature, 0x07 the object's; value × 0.02 − 273.15 is °C. The last byte is the PEC (CRC-8). The handle sets the object's real temperature. With an emissivity below 1 the infrared of the surroundings mixes in and the reading differs from the real temperature, most of all for shiny metal. 'reads' in the drawing is what the sensor sees.",
   "물체 온도":
     "Object temperature",
@@ -88,7 +88,7 @@ export const TIER11: Record<string, string> = {
     "RAW (muscle signal around half of VIN)",
   "근전도 센서 (MyoWare 2.0)":
     "Muscle sensor (MyoWare 2.0)",
-  "피부에 붙인 전극으로 근육이 움직일 때 생기는 전기 신호를 잽니다. RAW는 VIN의 절반을 가운데로 위아래로 흔들리고, 힘을 줄수록 흔들림이 커집니다. 손잡이로 근육에 주는 힘을 정하거나 '힘 주기'를 누르고 있으세요. 실물은 배터리로만 켭니다.":
+  "피부에 붙인 전극으로 근육이 움직일 때 생기는 전기 신호를 측정합니다. RAW는 VIN의 절반을 가운데로 위아래로 흔들리고, 힘을 줄수록 흔들림이 커집니다. 손잡이로 근육에 주는 힘을 정하거나 '힘 주기'를 누르고 있으세요. 실물은 배터리로만 켭니다.":
     "Electrodes on the skin pick up the electric signal of a working muscle. RAW swings up and down around half of VIN, more the harder you squeeze. Set the force with the handle, or hold 'squeeze'. The real sensor runs on batteries only.",
   "근육에 주는 힘":
     "Muscle force",
@@ -186,6 +186,6 @@ export const TIER11: Record<string, string> = {
     "{part}: lost steps. Raise the step rate more slowly or reduce the load.",
   "{part}: VMOT가 {v} V입니다. 8–35 V 모터 전원의 +를 VMOT에, −를 GND에 연결해야 합니다.":
     "{part}: VMOT is {v} V. Connect the + of an 8–35 V motor supply to VMOT and its − to GND.",
-  "{part}: 온도를 재는 데 {ms} ms가 걸리는데 그 전에 다시 읽어 앞의 값이 또 나왔습니다. 더 천천히 읽으세요.":
+  "{part}: 온도를 측정하는 데 {ms} ms가 걸리는데 그 전에 다시 읽어 앞의 값이 또 나왔습니다. 더 천천히 읽으세요.":
     "{part}: a measurement takes {ms} ms, and it was read again before that, so the previous value came again. Read it more slowly.",
 };

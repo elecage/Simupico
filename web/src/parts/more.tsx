@@ -257,7 +257,7 @@ export const ultrasonic: PartDef = {
   name: t("초음파 거리센서"),
   category: "sensor",
   description:
-    t("HC-SR04P(3.3–5 V). TRIG에 10 µs 이상 High 펄스를 주면, ECHO가 소리가 왕복한 시간만큼 High가 됩니다(1 cm당 약 58 µs, 400 cm 넘으면 38 ms). 입력 캡처로 재면 정확합니다. 앞의 장애물(손)을 위아래로 끌어 거리를 바꿉니다(2–450 cm, 가까운 쪽이 더 세밀). 모듈을 끌면 옮겨집니다."),
+    t("HC-SR04P(3.3–5 V). TRIG에 10 µs 이상 High 펄스를 주면, ECHO가 소리가 왕복한 시간만큼 High가 됩니다(1 cm당 약 58 µs, 400 cm 넘으면 38 ms). 입력 캡처로 측정하면 정확합니다. 앞의 장애물(손)을 위아래로 끌어 거리를 바꿉니다(2–450 cm, 가까운 쪽이 더 세밀). 모듈을 끌면 옮겨집니다."),
   w: 9,
   h: 5,
   pins: ["VCC", "TRIG", "ECHO", "GND"].map((id, i) => ({ id, x: 3 + i, y: 5, label: id })),

@@ -130,7 +130,7 @@ export const NETWORK: Lesson[] = [
     title: t("접속 표시등"),
     goal: t("Wi-Fi에 접속해 있는 동안만 GP15의 LED를 켜세요. 공유기가 꺼지면 LED도 꺼지고, 공유기가 돌아오면 스스로 다시 접속해 LED를 켭니다."),
     hints: [
-      t("접속한 뒤에도 wlan.isconnected()를 되풀이해서 봅니다. 공유기가 꺼진 것을 알아채는 데 3초쯤 걸립니다."),
+      t("접속한 뒤에도 wlan.isconnected()를 반복해서 봅니다. 공유기가 꺼진 것을 알아채는 데 3초쯤 걸립니다."),
       t("wifi.connect()는 접속하지 못하면 wifi.WifiError를 냅니다. try로 받고 1초 쉰 다음 다시 호출합니다."),
     ],
     circuit: "button",

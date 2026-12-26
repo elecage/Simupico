@@ -110,7 +110,7 @@ export const SMART: Lesson[] = [
     title: t("자이로로 돌린 각도 재기"),
     goal: t("보드를 Z축으로 돌린 각도를 0.5초마다 출력하세요. 자이로는 각도가 아니라 1초에 몇 도씩 도는지를 알려 줍니다. 켜고 2초 동안은 보드를 가만히 둡니다."),
     hints: [
-      t("짧은 시간마다 gz × 지난 시간(초)을 더해 갑니다. 지난 시간은 time.ticks_diff()로 직접 잽니다."),
+      t("짧은 시간마다 gz × 지난 시간(초)을 더해 갑니다. 지난 시간은 time.ticks_diff()로 직접 측정합니다."),
       t("0.01초마다 읽고 출력은 0.5초마다 합니다. 처음에 imu.calibrate()를 호출하면 가만히 있어도 각도가 흘러가는 것이 줄어듭니다."),
     ],
     circuit: "imu",
@@ -218,10 +218,10 @@ export const SMART: Lesson[] = [
   {
     id: "ch34-1",
     title: t("평소보다 심하게 떨면"),
-    goal: t("기계에 붙인 센서가 처음 5초 동안 Z축의 떨림을 재어 평소 크기로 배우게 하세요. 그 뒤로 떨림이 평소의 두 배를 넘는 동안 GP15의 LED를 켭니다. 떨림이 얼마나 될지는 기계마다 달라 미리 알 수 없습니다."),
+    goal: t("기계에 붙인 센서가 처음 5초 동안 Z축의 떨림을 측정해 평소 크기로 배우게 하세요. 그 뒤로 떨림이 평소의 두 배를 넘는 동안 GP15의 LED를 켭니다. 떨림이 얼마나 될지는 기계마다 달라 미리 알 수 없습니다."),
     hints: [t("0.5초 동안 az를 모아 평균을 빼고 표준편차를 구하면 떨림의 크기입니다."), t("처음 5초에 구한 값들의 평균을 normal에 넣어 둡니다. 그다음부터는 새로 구한 값이 normal * 2보다 큰지 봅니다.")],
     circuit: "imu",
-    code: `${IMU}led = Pin(15, Pin.OUT)\n\ndef shaking():\n    """${t("0.5초 동안 잰 떨림의 크기")}"""\n    time.sleep(0.5)\n    return 0\n\nnormal = 0.02\nwhile True:\n    led.value(shaking() > normal * 2)\n`,
+    code: `${IMU}led = Pin(15, Pin.OUT)\n\ndef shaking():\n    """${t("0.5초 동안 측정한 떨림의 크기")}"""\n    time.sleep(0.5)\n    return 0\n\nnormal = 0.02\nwhile True:\n    led.value(shaking() > normal * 2)\n`,
     seconds: 17,
     script: [shake(50, "az", 0.08, 10, 7950), shake(8010, "az", 0.3, 10, 3990), shake(12_010, "az", 0.08, 10, 4900)],
     needs: ["led15"],
@@ -272,7 +272,7 @@ export const SMART: Lesson[] = [
     script: [tilt(50, 20), press(1500, 700), tilt(3500, 50), { at: 5500, restart: 500 }, tilt(8500, 20)],
     checks: [
       { label: t("누르면 그 기울기가 0이다"), test: printed(0, 2300, 3500, 4) },
-      { label: t("영점에서 잰 각도가 나온다"), test: printed(30, 4100, 5500, 4) },
+      { label: t("영점에서 측정한 각도가 나온다"), test: printed(30, 4100, 5500, 4) },
       { label: t("전원을 껐다 켜도 남는다"), test: printedAt([[30, 6200, 8500], [0, 9100, 11_000]], 4) },
     ],
   },
@@ -364,7 +364,7 @@ export const SMART: Lesson[] = [
         test: (r) => {
           const from = r.lines.find((l) => l.text.includes(t("시작")))?.at;
           const to = r.lines.filter((l) => /\d/.test(l.text)).at(-1)?.at;
-          if (from === undefined || to === undefined) return t("'시작'과 답이 모두 나와야 잴 수 있습니다.");
+          if (from === undefined || to === undefined) return t("'시작'과 답이 모두 나와야 측정할 수 있습니다.");
           return to - from <= 550 ? null : t("{n}초 걸렸습니다.", { n: s(to - from) });
         },
       },
@@ -383,7 +383,7 @@ export const SMART: Lesson[] = [
     checks: [
       { label: t("답이 같다"), test: (r) => { const n = r.numbers()[0]; return n === FRAMES ? null : n === undefined ? t("출력한 숫자가 없습니다.") : t("맞는 값은 {want}인데 {n|이/가} 나왔습니다.", { want: FRAMES, n }); } },
       { label: t("늘어난 메모리가 2000바이트를 넘지 않는다"), test: (r) => { const n = r.numbers()[1]; return n === undefined ? t("메모리가 얼마나 늘었는지 출력하지 않았습니다.") : n <= 2000 ? null : t("{n}바이트 늘었습니다.", { n }); } },
-      { label: t("늘어난 양을 그대로 잰다"), test: uses(/print\(\s*gc\.mem_alloc\(\)\s*-\s*before\s*\)/, t("마지막 줄의 print(gc.mem_alloc() - before)는 그대로 둡니다.")) },
+      { label: t("늘어난 양을 그대로 측정한다"), test: uses(/print\(\s*gc\.mem_alloc\(\)\s*-\s*before\s*\)/, t("마지막 줄의 print(gc.mem_alloc() - before)는 그대로 둡니다.")) },
     ],
   },
   // ------------------------------------------------------------------ 39

@@ -13,7 +13,7 @@ const RULES: [RegExp, (m: RegExpMatchArray) => string][] = [
   [/^(\S+): the MLX90614 is an SMBus chip and does not answer at (\d+) kHz/, (m) => t("{part}: MLX90614는 {khz} kHz에서 응답하지 않습니다. I2C 클럭을 100 kHz 이하로 낮추세요.", { part: m[1], khz: m[2] })],
   [/^(\S+): hall output (H[ABC]) floats/, (m) => t("{part}: 홀 출력 {pin}가 떠 있습니다. 오픈 컬렉터라서 핀의 풀업(Pin.PULL_UP)을 켜거나 3V3로 10 kΩ을 달아야 합니다.", { part: m[1], pin: m[2] })],
   [/^(\S+): the motor has current but does not turn/, (m) => t("{part}: 전류는 흐르는데 모터가 돌지 않습니다. 상을 바꾸는 순서와 배선을 확인하거나 부하를 줄이세요.", { part: m[1] })],
-  [/^(\S+): read \d+ ms after .* a conversion takes (\d+) ms/, (m) => t("{part}: 온도를 재는 데 {ms} ms가 걸리는데 그 전에 다시 읽어 앞의 값이 또 나왔습니다. 더 천천히 읽으세요.", { part: m[1], ms: m[2] })],
+  [/^(\S+): read \d+ ms after .* a conversion takes (\d+) ms/, (m) => t("{part}: 온도를 측정하는 데 {ms} ms가 걸리는데 그 전에 다시 읽어 앞의 값이 또 나왔습니다. 더 천천히 읽으세요.", { part: m[1], ms: m[2] })],
   [/^(\S+): lost steps/, (m) => t("{part}: 스텝을 잃었습니다(탈조). 스텝 속도를 천천히 올리거나 부하를 줄이세요.", { part: m[1] })],
   [/^(\S+): VMOT is ([\d.]+) V — /, (m) => t("{part}: VMOT가 {v} V입니다. 8–35 V 모터 전원의 +를 VMOT에, −를 GND에 연결해야 합니다.", { part: m[1], v: m[2] })],
 ];

@@ -76,7 +76,7 @@ export const DEVICES: Lesson[] = [
     id: "ch11-1",
     title: t("글자로 켜는 전등"),
     goal: t("시리얼 콘솔에서 on을 보내면 GP15의 LED가 켜지고 off를 보내면 꺼지게 하세요. 대문자로 보내도 됩니다. 모르는 말을 받으면 물음표로 시작하는 줄을 출력하고 LED는 그대로 둡니다."),
-    hints: [t("input()은 한 줄이 올 때까지 기다렸다가 그 줄을 돌려줍니다. while True: 안에서 되풀이합니다."), t("받은 글자에 .strip().lower()를 붙이면 앞뒤 공백이 없어지고 소문자가 됩니다.")],
+    hints: [t("input()은 한 줄이 올 때까지 기다렸다가 그 줄을 돌려줍니다. while True: 안에서 반복합니다."), t("받은 글자에 .strip().lower()를 붙이면 앞뒤 공백이 없어지고 소문자가 됩니다.")],
     circuit: "led",
     code: `${START_PIN}led = Pin(15, Pin.OUT)\n\nword = input()\nprint(word)\n`,
     seconds: 5,
@@ -98,7 +98,7 @@ export const DEVICES: Lesson[] = [
     goal: t("UART0으로 T=23.5 같은 문장이 한 줄씩 들어옵니다. 그런데 한 줄이 여러 조각으로 나뉘어 옵니다. 줄이 다 모였을 때만 그 줄을 한 번 출력하세요. 문장은 모두 4개입니다."),
     hints: [
       t("uart.read()가 돌려준 조각을 바로 출력하지 말고 buf에 이어 붙입니다. 온 것이 없으면 None입니다."),
-      t("buf에 줄바꿈 b\"\\n\"이 있으면 line, buf = buf.split(b\"\\n\", 1)로 한 줄을 떼어 냅니다. 한꺼번에 두 줄이 올 수도 있으니 while로 되풀이합니다."),
+      t("buf에 줄바꿈 b\"\\n\"이 있으면 line, buf = buf.split(b\"\\n\", 1)로 한 줄을 떼어 냅니다. 한꺼번에 두 줄이 올 수도 있으니 while로 반복합니다."),
     ],
     circuit: "uart",
     code: `from machine import Pin, Timer, UART
@@ -313,7 +313,7 @@ while True:
   {
     id: "ch15-1",
     title: t("센티미터 자"),
-    goal: t("초음파 센서로 거리를 재서 0.5초마다 cm로 한 줄씩 출력하세요. TRIG는 GP3, ECHO는 GP2입니다. 라이브러리 없이 직접 재 봅니다."),
+    goal: t("초음파 센서로 거리를 측정해 0.5초마다 cm로 한 줄씩 출력하세요. TRIG는 GP3, ECHO는 GP2입니다. 라이브러리 없이 직접 재 봅니다."),
     hints: [
       t("TRIG를 10 µs 동안 HIGH로 올렸다가 내리면 소리가 나갑니다. 그다음 time_pulse_us(echo, 1, 30000)이 ECHO가 HIGH인 시간을 µs로 돌려줍니다."),
       t("소리는 1 µs에 0.0343 cm를 갑니다. 갔다가 돌아온 시간이므로 2로 나눕니다."),
@@ -324,7 +324,7 @@ while True:
     script: [{ at: 10, set: ["sonar", "distance", 80] }, { at: 2000, set: ["sonar", "distance", 12] }, { at: 4000, set: ["sonar", "distance", 260] }],
     needs: ["sonar"],
     checks: [[80, 600, 2000], [12, 2600, 4000], [260, 4600, 6000]].map(([want, from, to]) => ({
-      label: t("{n} cm를 맞게 잰다", { n: want }),
+      label: t("{n} cm를 맞게 측정한다", { n: want }),
       test: printed(want, from, to, Math.max(1, want * 0.03)),
     })),
   },
@@ -334,7 +334,7 @@ while True:
     goal: t("물체가 50 cm보다 멀면 조용하고, 20~50 cm이면 삐삐 끊어서 울리고, 20 cm보다 가까우면 끊지 않고 울리게 하세요. 부저는 GP18입니다. 거리가 바뀌면 0.5초 안에 소리도 바뀌어야 합니다."),
     hints: [
       t("ultrasonic 라이브러리의 HCSR04(3, 2).distance_cm()이 거리를 돌려줍니다."),
-      t("끊어지는 소리는 0.1초 울리고 0.1초 쉬면서 매번 거리를 다시 잽니다. 가까우면 끄지 않고 다시 재기만 합니다."),
+      t("끊어지는 소리는 0.1초 울리고 0.1초 쉬면서 매번 거리를 다시 측정합니다. 가까우면 끄지 않고 다시 재기만 합니다."),
     ],
     circuit: "sonic",
     code: `from machine import PWM, Pin\nfrom ultrasonic import HCSR04\nimport time\n\nsensor = HCSR04(3, 2)\nbuzzer = PWM(Pin(18), freq=2000, duty_u16=0)\n\nwhile True:\n    print(sensor.distance_cm())\n    time.sleep(0.1)\n`,
@@ -364,7 +364,7 @@ while True:
   {
     id: "ch16-1",
     title: t("색으로 보는 온도"),
-    goal: t("GP8의 DS18B20으로 온도를 재서 GP22의 NeoPixel 8개를 모두 한 색으로 켜세요. 18도보다 낮으면 파랑, 26도보다 높으면 빨강, 그 사이는 초록입니다. 눈부시지 않게 어느 색이든 값이 60을 넘지 않게 합니다."),
+    goal: t("GP8의 DS18B20으로 온도를 측정해 GP22의 NeoPixel 8개를 모두 한 색으로 켜세요. 18도보다 낮으면 파랑, 26도보다 높으면 빨강, 그 사이는 초록입니다. 눈부시지 않게 어느 색이든 값이 60을 넘지 않게 합니다."),
     hints: [
       t("ds.convert_temp()를 호출하고 0.75초 기다린 뒤 ds.read_temp(rom)으로 읽습니다."),
       t("np.fill((0, 40, 0))은 여덟 개를 모두 초록으로 정합니다. np.write()를 호출해야 LED로 나갑니다."),
@@ -390,7 +390,7 @@ while True:
   {
     id: "ch16-2",
     title: t("습도 막대"),
-    goal: t("AHT20으로 습도를 재서 NeoPixel 8개를 막대처럼 씁니다. 0%이면 하나도 켜지 않고 100%이면 모두 켜며, 앞에서부터 습도만큼 켜세요. 50%이면 4개입니다."),
+    goal: t("AHT20으로 습도를 측정해 NeoPixel 8개를 막대처럼 씁니다. 0%이면 하나도 켜지 않고 100%이면 모두 켜며, 앞에서부터 습도만큼 켜세요. 50%이면 4개입니다."),
     hints: [
       t("thsensor 라이브러리의 AHT20(i2c).measure()가 온도와 습도를 함께 돌려줍니다."),
       t("켤 개수는 round(습도 * 8 / 100)입니다. for i in range(8):에서 i가 개수보다 작으면 켜고 아니면 (0, 0, 0)으로 끕니다."),
@@ -596,10 +596,10 @@ while True:
   {
     id: "ch20-1",
     title: t("혼자 도는 등대"),
-    goal: t("PIO로 GP15의 LED를 0.1초 켜고 0.4초 끄기를 되풀이하게 하세요. 파이썬 프로그램이 끝나도 계속 깜빡여야 합니다."),
+    goal: t("PIO로 GP15의 LED를 0.1초 켜고 0.4초 끄기를 반복하게 하세요. 파이썬 프로그램이 끝나도 계속 깜빡여야 합니다."),
     hints: [
       t("상태 머신을 3200 Hz로 돌리면 0.1초가 320클럭, 0.4초가 1280클럭입니다. 2300 Hz보다 느리게는 돌릴 수 없습니다."),
-      t("[31]을 붙인 명령은 32클럭을 씁니다. 긴 시간은 set(x, 9)로 횟수를 정하고 label(\"on\")과 jmp(x_dec, \"on\") [31]로 되풀이합니다. 10번이면 320클럭입니다. x는 31까지이니 더 길면 되풀이 안에 nop() [31]을 넣습니다."),
+      t("[31]을 붙인 명령은 32클럭을 씁니다. 긴 시간은 set(x, 9)로 횟수를 정하고 label(\"on\")과 jmp(x_dec, \"on\") [31]로 반복합니다. 10번이면 320클럭입니다. x는 31까지이니 더 길면 반복 안에 nop() [31]을 넣습니다."),
     ],
     circuit: "pio",
     code: `from machine import Pin\nimport rp2\n\n@rp2.asm_pio(set_init=rp2.PIO.OUT_LOW)\ndef beacon():\n    wrap_target()\n    set(pins, 1)    [31]\n    set(pins, 0)    [31]\n    wrap()\n\nsm = rp2.StateMachine(0, beacon, freq=3200, set_base=Pin(15))\nsm.active(1)\n`,
@@ -617,12 +617,12 @@ while True:
         },
       },
       {
-        label: t("0.5초마다 되풀이한다"),
+        label: t("0.5초마다 반복한다"),
         test: (r) => {
           const p = r.pulses("led15");
           if (p.length < 6) return t("깜빡인 횟수가 모자랍니다: {n}번", { n: p.length });
           const n = (p.at(-1)!.from - p[1].from) / (p.length - 2);
-          return Math.abs(n - 500) < 15 ? null : t("{n}초마다 되풀이합니다.", { n: s(n) });
+          return Math.abs(n - 500) < 15 ? null : t("{n}초마다 반복합니다.", { n: s(n) });
         },
       },
       { label: t("PIO를 쓴다"), test: uses(/StateMachine\(/, t("rp2.StateMachine이 보이지 않습니다.")) },
@@ -634,7 +634,7 @@ while True:
     goal: t("상태 머신 하나로 GP14와 GP15의 LED를 0.2초씩 번갈아 켜세요. 둘이 함께 켜지거나 함께 꺼지는 때가 없어야 합니다."),
     hints: [
       t("set 명령은 이어진 핀 여러 개를 한 번에 바꿉니다. set_init에 핀마다 하나씩 튜플로 적고 set_base는 Pin(14)로 합니다."),
-      t("set(pins, 0b01)은 GP14만, set(pins, 0b10)은 GP15만 켭니다. 3200 Hz에서 0.2초는 640클럭이니 32클럭짜리 명령을 20번 되풀이합니다."),
+      t("set(pins, 0b01)은 GP14만, set(pins, 0b10)은 GP15만 켭니다. 3200 Hz에서 0.2초는 640클럭이니 32클럭짜리 명령을 20번 반복합니다."),
     ],
     circuit: "pio",
     code: `from machine import Pin\nimport rp2\n\n@rp2.asm_pio(set_init=rp2.PIO.OUT_LOW)\ndef flash():\n    wrap_target()\n    set(pins, 1)    [31]\n    set(pins, 0)    [31]\n    wrap()\n\nsm = rp2.StateMachine(0, flash, freq=3200, set_base=Pin(14))\nsm.active(1)\n`,
@@ -764,7 +764,7 @@ while True:
           const p = r.pulses("led15");
           if (p.length < 4) return t("깜빡인 횟수가 모자랍니다: {n}번", { n: p.length });
           const bad = p.slice(1).map((x, i) => x.from - p[i].from).find((g) => Math.abs(g - 2000) > 100);
-          return bad === undefined ? null : t("{n}초마다 되풀이합니다.", { n: s(bad) });
+          return bad === undefined ? null : t("{n}초마다 반복합니다.", { n: s(bad) });
         },
       },
       { label: t("꺼진 동안 lightsleep으로 잔다"), test: uses(/lightsleep\(\s*[\w(]/, t("lightsleep()을 호출하는 곳이 보이지 않습니다.")) },

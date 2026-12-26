@@ -51,7 +51,7 @@ export const TIER10: Record<string, string> = {
   "전기를 넣는 동안만 빗장이 당겨져 열리는 5V 솔레노이드(약 0.5 A). 릴레이로 켭니다. 전기가 끊기면 스프링이 빗장을 밀어 다시 잠깁니다. 코일이 뜨거워지므로 몇 초만 켜세요.": "A 5V solenoid (about 0.5 A) that pulls the bolt back only while it is powered. Switch it with a relay. Without power a spring pushes the bolt out and it locks again. The coil gets hot: power it for a few seconds only.",
   "잠김": "locked",
   "전류·전압 센서 (INA219)": "Current/voltage sensor (INA219)",
-  "부하로 가는 전류를 0.1 Ω 저항으로 재는 I2C 센서(주소 0x40). 전원 + → VIN+ → VIN- → 부하 순서로 끼워 넣습니다. 레지스터 0x01 션트 전압(10 µV 단위), 0x02 버스 전압(비트 3부터 4 mV 단위). 전류 = 션트 전압 / 0.1 Ω.": "An I2C sensor (address 0x40) that measures the current to a load over a 0.1 Ω resistor. Put it in the supply line: supply + → VIN+ → VIN- → load. Register 0x01 is the shunt voltage (10 µV steps), 0x02 the bus voltage (4 mV steps from bit 3). Current = shunt voltage / 0.1 Ω.",
+  "부하로 가는 전류를 0.1 Ω 저항으로 측정하는 I2C 센서(주소 0x40). 전원 + → VIN+ → VIN- → 부하 순서로 끼워 넣습니다. 레지스터 0x01 션트 전압(10 µV 단위), 0x02 버스 전압(비트 3부터 4 mV 단위). 전류 = 션트 전압 / 0.1 Ω.": "An I2C sensor (address 0x40) that measures the current to a load over a 0.1 Ω resistor. Put it in the supply line: supply + → VIN+ → VIN- → load. Register 0x01 is the shunt voltage (10 µV steps), 0x02 the bus voltage (4 mV steps from bit 3). Current = shunt voltage / 0.1 Ω.",
   "VIN+ (전원 쪽)": "VIN+ (supply side)",
   "VIN− (부하 쪽)": "VIN− (load side)",
   "EEPROM (AT24C32)": "EEPROM (AT24C32)",

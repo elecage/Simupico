@@ -18,12 +18,12 @@ export default {
     { say: "이번 실습에서는 LED 네 개를 하나씩 차례로 켭니다. 불빛이 끝까지 갔다가 되돌아오게 만듭니다." },
     { full: null, say: "처음 화면에서 시작합니다.", do: (v) => v.fit() },
 
-    { step: "부품", say: "LED와 저항이 네 개씩 필요합니다. 한 쌍씩 놓겠습니다." },
+    { step: "부품", say: "LED와 저항이 네 개씩 필요합니다. 한 쌍씩 배치하겠습니다." },
     { say: "첫 번째 LED는 긴 다리를 15번에 꽂고 같은 줄에 330Ω 저항을 꽂습니다.", do: (v) => pair(v, 12, 15) },
     { say: "두 번째 LED는 22번입니다.", do: (v) => pair(v, 13, 22) },
     { say: "세 번째는 29번입니다.", do: (v) => pair(v, 14, 29) },
     { say: "네 번째는 36번입니다.", do: (v) => pair(v, 15, 36) },
-    { say: "일곱 칸씩 띄워 놓았습니다. 저항의 다리가 옆 LED의 줄에 닿으면 안 되기 때문입니다." },
+    { say: "일곱 칸씩 간격을 두었습니다. 저항의 다리가 옆 LED의 줄에 닿으면 안 되기 때문입니다." },
 
     { step: "배선", say: "먼저 GND부터 연결합니다." },
     { say: "검은 전선을 선택하고", do: async (v) => { await v.nothing(); await v.color("#212121"); } },
@@ -39,32 +39,32 @@ export default {
     { say: "그 사이에 GND 핀이 있으니 잘못 꽂지 않도록 주의하세요." },
 
     { step: "코드", say: "이제 코드를 작성합니다." },
-    { say: "들어 있던 예제를 지우고", do: (v) => v.clearCode() },
+    { say: "들어 있던 예제를 삭제하고", do: (v) => v.clearCode() },
     { say: "Pin과 time을 가져옵니다.", do: (v) => v.type("from machine import Pin\nimport time\n\n", 60) },
-    { say: "핀 네 개를 리스트 하나에 담습니다.", do: (v) => v.type("leds = [Pin(n, Pin.OUT) for n in (12, 13, 14, 15)]\n\n", 80) },
-    { card: { code: "[Pin(n, Pin.OUT) for n in (12, 13, 14, 15)]", lines: ["n에 12, 13, 14, 15를 차례로 넣어 Pin을 만든다", "leds[0]  GP12의 LED", "leds[3]  GP15의 LED"] },
-      say: "대괄호 안의 for는 12부터 15까지 차례로 핀 객체를 만들어 리스트에 담습니다. 같은 줄을 네 번 작성하지 않아도 됩니다. 꺼낼 때는 대괄호에 번호를 적습니다. 번호는 1이 아니라 {0|영}부터 시작합니다." },
-    { card: null, say: "계속 되풀이하면서", do: (v) => v.type("while True:\n", 80) },
+    { say: "핀 네 개를 리스트 하나에 저장합니다.", do: (v) => v.type("leds = [Pin(n, Pin.OUT) for n in (12, 13, 14, 15)]\n\n", 80) },
+    { card: { code: "[Pin(n, Pin.OUT) for n in (12, 13, 14, 15)]", lines: ["n에 12, 13, 14, 15를 차례로 대입해 Pin을 만든다", "leds[0]  GP12의 LED", "leds[3]  GP15의 LED"] },
+      say: "대괄호 안의 for는 12부터 15까지 차례로 핀 객체를 만들어 리스트에 저장합니다. 같은 줄을 네 번 작성하지 않아도 됩니다. 꺼낼 때는 대괄호 안에 번호를 입력합니다. 번호는 1이 아니라 {0|영}부터 시작합니다." },
+    { card: null, say: "계속 반복하면서", do: (v) => v.type("while True:\n", 80) },
     { say: "{0번|영 번}부터 {3번|삼 번}까지 차례로 꺼냅니다.", do: (v) => v.type("    for i in (0, 1, 2, 3):\n", 80) },
     { say: "켜고 잠깐 기다렸다가 끕니다.", do: (v) => v.type("        leds[i].on()\n        time.sleep(0.15)\n        leds[i].off()", 80) },
 
-    { step: "실행", say: "실행하면 불빛이 오른쪽으로 흐릅니다.", do: async (v) => { await v.run(); await v.lit("l12"); await v.lit("l15"); } },
-    { say: "그런데 끝에 닿으면 처음 자리로 건너뜁니다.", do: async (v) => { await v.lit("l15"); await v.lit("l12"); await v.wait(1500); } },
-    { say: "되돌아오려면 켜는 순서에 돌아오는 길도 넣어야 합니다." },
+    { step: "실행", say: "실행하면 불빛이 오른쪽으로 이동합니다.", do: async (v) => { await v.run(); await v.lit("l12"); await v.lit("l15"); } },
+    { say: "그런데 끝에 닿으면 처음 위치에서 다시 시작합니다.", do: async (v) => { await v.lit("l15"); await v.lit("l12"); await v.wait(1500); } },
+    { say: "되돌아오려면 돌아오는 순서도 추가해야 합니다." },
     { say: "{3 다음에 2와 1을|삼 다음에 이와 일을} 추가합니다.", do: (v) => v.replace("(0, 1, 2, 3)", "(0, 1, 2, 3, 2, 1)") },
     { say: "다시 실행하니 불빛이 왕복합니다.", do: async (v) => { await v.run(); await v.lit("l15"); await v.lit("l13"); await v.wait(1500); } },
-    { say: "마지막에 {0을 넣지 않은|영을 넣지 않은} 이유가 있습니다. 반복이 처음으로 돌아가면 바로 {0번이|영 번이} 켜집니다. {0을|영을} 또 넣으면 왼쪽 끝에서만 두 배로 오래 머뭅니다." },
+    { say: "마지막에 {0을 추가하지 않은|영을 넣지 않은} 이유가 있습니다. 반복이 처음으로 돌아가면 바로 {0번이|영 번이} 켜집니다. {0을|영을} 또 추가하면 왼쪽 끝 LED만 두 배로 오래 켜집니다." },
 
-    { step: "디버깅", say: "리스트를 사용할 때 흔히 하는 실수를 해 보겠습니다. 번호를 1부터 세는 실수입니다." },
-    { say: "순서를 {1, 2, 3, 4|일 이 삼 사}로 바꾸고", do: (v) => v.replace("(0, 1, 2, 3, 2, 1)", "(1, 2, 3, 4, 3, 2)") },
+    { step: "디버깅", say: "리스트를 사용할 때 흔히 하는 실수를 해 보겠습니다. 번호가 1부터 시작한다고 생각하는 실수입니다." },
+    { say: "순서를 {1, 2, 3, 4|일 이 삼 사}로 변경하고", do: (v) => v.replace("(0, 1, 2, 3, 2, 1)", "(1, 2, 3, 4, 3, 2)") },
     { say: "실행합니다.", do: async (v) => { await v.run(); await v.printed("IndexError"); } },
     { say: "세 개가 켜진 다음 IndexError가 발생했습니다.", do: (v) => v.ring(".side-console", 2800) },
     { say: "리스트에 없는 번호를 꺼내려 했다는 뜻입니다. LED가 네 개면 번호는 {0부터 3까지|영부터 삼까지}입니다. 4번은 없습니다." },
-    { say: "순서를 되돌립니다.", do: (v) => v.replace("(1, 2, 3, 4, 3, 2)", "(0, 1, 2, 3, 2, 1)") },
-    { say: "이번에는 끄는 줄을 빠뜨려 보겠습니다.", do: (v) => v.replace("        leds[i].off()", "") },
+    { say: "순서를 원래대로 수정합니다.", do: (v) => v.replace("(1, 2, 3, 4, 3, 2)", "(0, 1, 2, 3, 2, 1)") },
+    { say: "이번에는 끄는 줄을 삭제합니다.", do: (v) => v.replace("        leds[i].off()", "") },
     { say: "실행하면 LED가 하나씩 늘어나 모두 켜집니다.", do: async (v) => { await v.run(); for (const n of [12, 13, 14, 15]) await v.lit(`l${n}`); await v.wait(1200); } },
     { say: "오류는 없습니다. 켠 핀은 끌 때까지 켜져 있으니 켜는 줄이 있으면 끄는 줄도 있는지 확인하세요." },
-    { say: "끄는 줄을 다시 넣고", do: async (v) => {
+    { say: "끄는 줄을 다시 입력하고", do: async (v) => {
       const r = await v.textAt("time.sleep(0.15)");
       await v.clickAt(r.x + r.width, r.y + r.height / 2);
       await v.page.keyboard.press("ControlOrMeta+End");
@@ -74,10 +74,10 @@ export default {
 
     { step: "확인", say: "실습을 열어 채점합니다." },
     { say: "열기를 누르고 5장의 실습 2를 선택합니다.", do: (v) => v.openBook("디지털 출력", /실습 2\s*왔다 갔다/) },
-    { say: "작성한 코드를 넣고", do: (v) => v.paste(`${CODE}\n`) },
+    { say: "작성한 코드를 입력하고", do: (v) => v.paste(`${CODE}\n`) },
     { say: "확인하기를 누릅니다.", do: (v) => v.check() },
     { say: "세 항목 모두 통과했습니다.", do: (v) => v.ring(v.page.getByTestId("results"), 2400) },
-    { step: null, full: { small: "정리", title: "왔다 갔다 하는 불빛", lines: ["핀을 리스트에 담으면 번호로 꺼낼 수 있다", "번호는 0부터 시작한다", "켜는 순서만 바꾸면 불빛의 움직임이 달라진다"] },
-      say: "핀을 리스트에 담으면 번호로 꺼내 사용할 수 있습니다. 번호는 {0부터|영부터} 시작합니다. 순서를 바꿔서 새로운 움직임도 만들어 보세요." },
+    { step: null, full: { small: "정리", title: "왔다 갔다 하는 불빛", lines: ["핀을 리스트에 저장하면 번호로 꺼낼 수 있다", "번호는 0부터 시작한다", "켜는 순서만 변경하면 불빛의 움직임이 달라진다"] },
+      say: "핀을 리스트에 저장하면 번호로 꺼내 사용할 수 있습니다. 번호는 {0부터|영부터} 시작합니다. 순서를 변경해서 새로운 움직임도 만들어 보세요." },
   ],
 };

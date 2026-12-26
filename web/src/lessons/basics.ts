@@ -58,7 +58,7 @@ export const BASICS: Lesson[] = [
   {
     id: "ch05-1",
     title: t("심장 박동 표시등"),
-    goal: t("GP15의 LED를 심장이 뛰듯 깜빡이세요. 0.1초 켜고, 0.1초 끄고, 다시 0.1초 켠 다음 0.7초 쉽니다. 한 번에 1초이고 계속 되풀이합니다."),
+    goal: t("GP15의 LED를 심장이 뛰듯 깜빡이세요. 0.1초 켜고, 0.1초 끄고, 다시 0.1초 켠 다음 0.7초 쉽니다. 한 번에 1초이고 계속 반복합니다."),
     hints: [t("켜고 끄는 순서를 그대로 네 줄로 옮긴 뒤 while True: 안에 넣습니다."), t("0.1초는 time.sleep(0.1)이나 time.sleep_ms(100)입니다.")],
     circuit: "leds",
     code: `${START_PIN}led = Pin(15, Pin.OUT)\n\nwhile True:\n    led.on()\n    time.sleep(0.5)\n    led.off()\n    time.sleep(0.5)\n`,
@@ -225,7 +225,7 @@ export const BASICS: Lesson[] = [
     seconds: 7,
     script: [press(1200, 60), press(1500, 60), press(1800, 60), press(3300, 60), press(4600, 60), press(4900, 60)],
     checks: [
-      { label: t("횟수를 되풀이해 출력한다"), test: (r) => (r.numbers().length >= 5 ? null : t("숫자가 있는 줄이 {n}개뿐입니다.", { n: r.numbers().length })) },
+      { label: t("횟수를 반복해 출력한다"), test: (r) => (r.numbers().length >= 5 ? null : t("숫자가 있는 줄이 {n}개뿐입니다.", { n: r.numbers().length })) },
       {
         label: t("여섯 번을 모두 센다"),
         test: (r) => {
@@ -298,9 +298,9 @@ export const BASICS: Lesson[] = [
   {
     id: "ch08-2",
     title: t("스톱워치"),
-    goal: t("버튼을 한 번 누르면 재기 시작하고, 다시 누르면 멈추면서 지난 시간을 초 단위로 출력하세요. 소수점 아래 두 자리까지, 예를 들면 2.35처럼 씁니다. 다시 재는 것도 되어야 합니다."),
+    goal: t("버튼을 한 번 누르면 재기 시작하고, 다시 누르면 멈추면서 지난 시간을 초 단위로 출력하세요. 소수점 아래 두 자리까지, 예를 들면 2.35처럼 씁니다. 다시 측정하는 것도 되어야 합니다."),
     hints: [
-      t("재고 있는 중인지를 변수 하나로 기억합니다. 멈출 때만 출력합니다."),
+      t("측정하고 있는 중인지를 변수 하나로 기억합니다. 멈출 때만 출력합니다."),
       t("ms를 1000으로 나누면 초입니다. \"{:.2f}\".format(값)이 소수점 아래 두 자리로 만듭니다."),
     ],
     circuit: "traffic",
@@ -309,7 +309,7 @@ export const BASICS: Lesson[] = [
     script: [press(1000, 100), press(3350, 100), press(5000, 100), press(8500, 100)],
     checks: [
       ...[[2.35, 3350, 4900], [3.5, 8500, 9000]].map(([sec, from, to], i) => ({
-        label: i ? t("두 번째로 잰 시간이 맞는다") : t("처음 잰 시간이 맞는다"),
+        label: i ? t("두 번째로 측정한 시간이 맞는다") : t("처음 측정한 시간이 맞는다"),
         test: (r: Rec) => {
           const n = r.numbers(from, to)[0];
           if (n === undefined) return t("{at}초에 멈췄는데 출력한 숫자가 없습니다.", { at: s(from) });
@@ -330,7 +330,7 @@ export const BASICS: Lesson[] = [
   {
     id: "ch09-1",
     title: t("숨 쉬는 LED"),
-    goal: t("GP15의 LED가 천천히 밝아졌다가 천천히 어두워지기를 되풀이하게 하세요. 한 번 밝아졌다 어두워지는 데 2~5초가 걸립니다."),
+    goal: t("GP15의 LED가 천천히 밝아졌다가 천천히 어두워지기를 반복하게 하세요. 한 번 밝아졌다 어두워지는 데 2~5초가 걸립니다."),
     hints: [t("PWM(Pin(15), freq=1000)을 만들고 duty_u16()을 0에서 65535까지 조금씩 바꿉니다."), t("올라가는 for문과 내려가는 for문을 while True: 안에 차례로 둡니다. 한 번에 바꾸는 폭이 작을수록 부드럽습니다.")],
     circuit: "pwm",
     code: `from machine import Pin, PWM\nimport time\n\nled = PWM(Pin(15), freq=1000)\n\n${here}`,
@@ -355,7 +355,7 @@ export const BASICS: Lesson[] = [
         },
       },
       {
-        label: t("2~5초마다 되풀이한다"),
+        label: t("2~5초마다 반복한다"),
         test: (r) => {
           const v = r.brightness("led15");
           const tops: number[] = [];
@@ -483,7 +483,7 @@ export const BASICS: Lesson[] = [
   {
     id: "ch10-3",
     title: t("과열 경고등"),
-    goal: t("칩 온도를 재어 1초에 한 번쯤 출력하고, 40도를 넘으면 GP15의 LED를 켜세요. 40도 아래로 내려오면 끕니다."),
+    goal: t("칩 온도를 측정해 1초에 한 번쯤 출력하고, 40도를 넘으면 GP15의 LED를 켜세요. 40도 아래로 내려오면 끕니다."),
     hints: [
       t("ADC(ADC.CORE_TEMP)로 칩 안의 온도센서를 읽습니다. 전압은 read_u16() × 3.3 ÷ 65535입니다."),
       t("온도 = 27 - (전압 - 0.706) ÷ 0.001721 입니다. 읽은 값 하나가 약 0.5도이므로 조금 흔들립니다."),

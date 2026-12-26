@@ -539,7 +539,7 @@ export const bridge3ph: PartDef = {
   name: t("3상 브리지 모듈 (DRV8302 형)"),
   category: "module",
   description:
-    t("BLDC용 3상 하프 브리지 모듈. 상마다 하이사이드(INHx: 출력을 PVDD에)와 로사이드(INLx: 출력을 GND에) 스위치 입력이 있고, 둘 다 Low면 출력이 떠 있습니다. 한 상의 INH와 INL을 동시에 High로 하면 전원이 단락(관통 전류, shoot-through)되므로 모듈이 그 상을 끄고 경고합니다. 스위치(MOSFET)가 꺼지는 데 150 ns쯤 걸리므로, 한쪽이 꺼진 뒤 그보다 빨리 다른 쪽이 켜져도 관통 전류입니다 — TIM1 상보 출력(CHx/CHxN)에 데드타임(BDTR.DTG)을 넣는 이유. 입력을 2 kHz 이상 PWM으로 켜고 끄면 주기마다 듀티를 재어 상 전압을 평균(듀티 × PVDD)으로 모터에 주므로 듀티가 곧 토크·속도입니다. 정적인 GPIO로 켜도 됩니다. 막대: 스위치마다 켜져 있던 비율. 입력은 보드에서 풀다운, High는 2 V 이상. PVDD에 6–60 V 모터 전원(DC 전원 부품), GND는 Nucleo와 공통."),
+    t("BLDC용 3상 하프 브리지 모듈. 상마다 하이사이드(INHx: 출력을 PVDD에)와 로사이드(INLx: 출력을 GND에) 스위치 입력이 있고, 둘 다 Low면 출력이 떠 있습니다. 한 상의 INH와 INL을 동시에 High로 하면 전원이 단락(관통 전류, shoot-through)되므로 모듈이 그 상을 끄고 경고합니다. 스위치(MOSFET)가 꺼지는 데 150 ns쯤 걸리므로, 한쪽이 꺼진 뒤 그보다 빨리 다른 쪽이 켜져도 관통 전류입니다 — TIM1 상보 출력(CHx/CHxN)에 데드타임(BDTR.DTG)을 넣는 이유. 입력을 2 kHz 이상 PWM으로 켜고 끄면 주기마다 듀티를 측정해 상 전압을 평균(듀티 × PVDD)으로 모터에 주므로 듀티가 곧 토크·속도입니다. 정적인 GPIO로 켜도 됩니다. 막대: 스위치마다 켜져 있던 비율. 입력은 보드에서 풀다운, High는 2 V 이상. PVDD에 6–60 V 모터 전원(DC 전원 부품), GND는 Nucleo와 공통."),
   w: 8,
   h: 9,
   pins: [
