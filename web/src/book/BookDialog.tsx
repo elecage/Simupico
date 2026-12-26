@@ -130,6 +130,9 @@ export function BookDialog({ onOpen, onOpenSaved, onLesson, onNew, onFile, onClo
           </details>
         );
       })}
+      <p className="hint">
+        <a href="./book/licenses.txt" target="_blank" rel="noreferrer">{t("오픈소스 라이선스")}</a>
+      </p>
     </dialog>
   );
 }

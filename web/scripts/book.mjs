@@ -38,6 +38,41 @@ const packages = {
 fs.writeFileSync(`${OUT}/packages.json`, JSON.stringify(packages));
 fs.cpSync(OWN, `${OUT}/examples/own`, { recursive: true });
 fs.copyFileSync(`${BOOK}/LICENSE`, `${OUT}/LICENSE.txt`);
+writeLicenses();
+
+/** What the page is made of, with the notices that have to travel with it. */
+function writeLicenses() {
+    const UP = root("port/upstream");
+    const comment = (f) => fs.readFileSync(`${UP}/lib/${f}`, "utf8").match(/\/\*[\s\S]*?\*\//g).find((c) => /copyright/i.test(c)).replace(/^\/?\s?\*+\/?[ ]?/gm, "");
+    const lwip = fs.readFileSync(`${UP}/lib/lwip/COPYING`, "utf8");
+    const parts = [
+        ["Simupico (https://github.com/elecage/Simupico)", fs.readFileSync(root("LICENSE"), "utf8")],
+        ["Programs of the textbook (its Hangul fonts: SIL OFL 1.1, see book/examples/ch14_display_hangul/fonts/)", fs.readFileSync(`${BOOK}/LICENSE`, "utf8")],
+        ["MicroPython (https://github.com/micropython/micropython)", fs.readFileSync(`${UP}/LICENSE`, "utf8")],
+        ["micropython-lib (https://github.com/micropython/micropython-lib)", fs.readFileSync(`${UP}/lib/micropython-lib/LICENSE`, "utf8")],
+        ["lwIP", lwip],
+        // Its files carry the names; the text is the same three clauses as lwIP's.
+        ["littlefs (BSD-3-Clause, the text of lwIP above)", comment("littlefs/lfs2.c")],
+        ["FatFs", fs.readFileSync(`${UP}/lib/oofatfs/ff.c`, "utf8").match(/\/\*-[\s\S]*?\*\//)[0]],
+        ["uzlib", comment("uzlib/tinflate.c")],
+    ];
+    // The npm packages in the page: the dependencies and what they depend on.
+    const modules = fileURLToPath(new URL("../node_modules", import.meta.url));
+    const read = (dir) => JSON.parse(fs.readFileSync(`${dir}/package.json`, "utf8"));
+    const names = new Set(), todo = Object.keys(read(fileURLToPath(new URL("..", import.meta.url))).dependencies);
+    while (todo.length) {
+        const n = todo.pop();
+        if (names.has(n)) continue;
+        names.add(n);
+        todo.push(...Object.keys(read(`${modules}/${n}`).dependencies ?? {}));
+    }
+    for (const n of [...names].sort()) {
+        const file = fs.readdirSync(`${modules}/${n}`).find((f) => /^licen[cs]e/i.test(f));
+        if (!file) throw new Error(`no licence text in ${n}`);
+        parts.push([n, fs.readFileSync(`${modules}/${n}/${file}`, "utf8")]);
+    }
+    fs.writeFileSync(`${OUT}/licenses.txt`, parts.map(([name, text]) => `${"=".repeat(72)}\n${name}\n${"=".repeat(72)}\n\n${text.trim()}\n`).join("\n"));
+}
 
 const status = JSON.parse(fs.readFileSync(`${BOOK}/status.json`, "utf8"));
 

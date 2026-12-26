@@ -35,3 +35,4 @@
 - `book/`은 교재 저장소의 예제 코드와 `lib`이다(저자 허락, MIT. 글꼴은 OFL). 직접 고치지 말고 `scripts/import-book.mjs`로 다시 가져온다.
   교재의 원고와 저장소는 비공개다. 원고, 설명서, 도면은 옮기지 않는다.
 - 동영상 대본은 `video/scripts/<실습 id>.mjs`이다. 새로 나오는 이름은 `teaches`와 카드에 넣는다(`npm test`가 검사). 실습 제목이나 화면의 글을 바꾸면 대본도 고친다. 한국어 문체는 docs/style.md를 따른다.
+- `main`에 올리면 CI가 시험한 `web/dist`가 https://elecage.github.io/Simupico/ 에 배포된다. 사이트에 새 오픈소스를 넣으면 `web/scripts/book.mjs`의 `writeLicenses()`에도 넣는다(npm 패키지는 자동).

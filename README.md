@@ -1,5 +1,7 @@
 # Simupico
 
+**[시뮬레이터 실행하기](https://elecage.github.io/Simupico/)** · [교재 「라즈베리파이 피코 2W 레이드」](https://wikidocs.net/book/21671)
+
 라즈베리 파이 피코 2 W를 웹 브라우저에서 돌리는 시뮬레이터입니다. 부품을 연결하고 MicroPython 코드를 고쳐 가며
 실습하는 것을 목표로 만들고 있습니다. 화면과 회로 엔진은 [Simucleo](https://github.com/elecage/Simucleo)에서 가져오고,
 실험은 「라즈베리파이 피코 2W 레이드」를 따라갑니다.

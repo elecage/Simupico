@@ -47,4 +47,5 @@ export const BOOK: Record<string, string> = {
   "디지털 트윈": "Digital twin",
   "홀 센서 BLDC": "BLDC with Hall sensors",
   "센서리스 ESC": "Sensorless ESC",
+  "오픈소스 라이선스": "Open-source licences",
 };
