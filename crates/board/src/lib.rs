@@ -112,6 +112,8 @@ pub struct Board {
     uart_links: Vec<UartLink>,
     /// Baud rate and RX pin of each UART as last told.
     uart_rx: [(i32, u32); 2],
+    /// Bus catalog and signal names as they were last given.
+    catalog: (String, String),
     /// Chip temperature (°C).
     temperature: f64,
     noise: u32,
@@ -145,6 +147,7 @@ impl Board {
             to_uart: VecDeque::new(),
             uart_links: Vec::new(),
             uart_rx: [(-1, 0); 2],
+            catalog: Default::default(),
             temperature: ROOM_C,
             noise: 0x9e37_79b9,
         };
@@ -162,9 +165,13 @@ impl Board {
         signals: &str,
     ) -> Result<(), JsError> {
         let circuit: Circuit = serde_json::from_str(circuit)?;
-        let catalog: BusCatalog = serde_json::from_str(catalog)?;
-        let signals: HashMap<String, String> = serde_json::from_str(signals)?;
-        self.circuit.set_catalog(&catalog, &signals);
+        // Reading the catalog takes longer than the rest: once is enough.
+        if self.catalog.0 != catalog || self.catalog.1 != signals {
+            let known: BusCatalog = serde_json::from_str(catalog)?;
+            let names: HashMap<String, String> = serde_json::from_str(signals)?;
+            self.circuit.set_catalog(&known, &names);
+            self.catalog = (catalog.into(), signals.into());
+        }
         self.temperature = (circuit.parts.iter())
             .find(|p| p.kind == BOARD_KIND)
             .and_then(|p| p.props.get("temp")?.as_f64())

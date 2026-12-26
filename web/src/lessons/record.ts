@@ -127,6 +127,20 @@ export class Rec {
     const leds = this.raw.pixels[id]?.filter(([at]) => at <= ms).at(-1)?.[1] ?? [];
     return leds.map((c) => [c >> 16, (c >> 8) & 255, c & 255]);
   }
+  /** Mean speed of a motor (rpm). */
+  rpm(id: string, from: number, to: number): number {
+    return mean(this.#cut(this.raw.rpm[id], from, to));
+  }
+  /** What the phone's Bluetooth app got: read or notified, the bytes and as text. */
+  heard(from = 0, to = Infinity): { at: number; how: string; hex: string; text: string }[] {
+    return this.raw.net.ble
+      .filter(([at]) => at >= from && at < to)
+      .map(([at, how, hex]) => ({ at, how, hex, text: new TextDecoder().decode(Uint8Array.from(hex.match(/../g) ?? [], (x) => parseInt(x, 16))) }));
+  }
+  /** The board's answer to what the phone's browser asked at `at`. */
+  answer(at: number) {
+    return this.raw.net.web.find((w) => Math.abs(w.at - at) < 200);
+  }
   /** Numbers printed, one per line that has any: the last of the line. */
   numbers(from = 0, to = Infinity): number[] {
     return this.lines

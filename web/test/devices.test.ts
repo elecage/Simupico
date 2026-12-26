@@ -2,20 +2,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs/promises";
-import { chapterOf, CIRCUITS, circuit, LESSONS, PART_BY_KIND, tryAll, wired, type Case } from "./answers.ts";
-
-const CODE = (id: string): string => LESSONS.find((l: { id: string }) => l.id === id).code;
+import { change, chapterOf, CODE, CIRCUITS, circuit, LESSONS, PART_BY_KIND, tryAll, wired, type Case } from "./answers.ts";
 
 const SMALL = (...lines: string[]) => `${lines.join("\n")}\n`;
-/** The program an exercise starts with, with something put in another's place. */
-function change(id: string, ...pairs: [string, string][]): string {
-  let code = CODE(id);
-  for (const [a, b] of pairs) {
-    assert.ok(code.includes(a), `${id}: ${a}`);
-    code = code.replace(a, b);
-  }
-  return code;
-}
 
 const TALK = (word: string, other: string) => SMALL("from machine import Pin", "led = Pin(15, Pin.OUT)", "while True:", `    word = ${word}`, '    if word == "on":', "        led.on()", '    elif word == "off":', "        led.off()", "    else:", `        ${other}`);
 const LINES = '    if data:\n        buf += data\n    while b"\\n" in buf:\n        line, buf = buf.split(b"\\n", 1)\n        print(line.decode())\n';
@@ -197,16 +186,16 @@ test("every exercise has hints and a circuit", () => {
   for (const l of LESSONS) {
     assert.ok(l.hints.length >= 2 && l.checks.length >= 2, l.id);
     assert.ok(CIRCUITS[l.circuit], l.id);
-    assert.ok(wired(chapterOf(l.id)), l.id);
+    assert.ok(wired(chapterOf(l.id)) || l.circuit === "bare" || l.circuit === "button", l.id);
     const parts = circuit(l.circuit).parts;
-    const used = l.script.flatMap((s: { press?: string; set?: string[] }) => s.press ?? s.set?.[0] ?? []);
+    const used = l.script.flatMap((s: { press?: string; set?: string[]; wave?: string[] }) => s.press ?? (s.set ?? s.wave)?.[0] ?? []);
     for (const id of [...used, ...(l.needs ?? [])]) assert.ok(parts.some((p: { id: string }) => p.id === id), `${l.id}: ${id}`);
-    for (const { set } of l.script) if (set) assert.ok(set[1] in PART_BY_KIND[parts.find((p: { id: string }) => p.id === set[0]).kind].props, `${l.id}: ${set[1]}`);
+    for (const { set, wave } of l.script) for (const what of [set ?? wave ?? []]) if (what.length) assert.ok(what[1] in PART_BY_KIND[parts.find((p: { id: string }) => p.id === what[0]).kind].props, `${l.id}: ${what[1]}`);
   }
 });
 
 test("every exercise has answers in one of the tests", async () => {
-  const text = await Promise.all(["lessons", "devices"].map((f) => fs.readFile(new URL(`${f}.test.ts`, import.meta.url), "utf8")));
+  const text = await Promise.all(["lessons", "devices", "network", "smart"].map((f) => fs.readFile(new URL(`${f}.test.ts`, import.meta.url), "utf8")));
   for (const { id } of LESSONS) assert.ok(text.some((t) => t.includes(`"${id}": {`)), id);
 });
 

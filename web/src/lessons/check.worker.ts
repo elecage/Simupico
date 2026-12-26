@@ -13,7 +13,7 @@ self.onmessage = async ({ data }: MessageEvent<Task>) => {
     await initBoard();
     const now = Date.now() / 1000;
     const lab = new Lab({ wall: now, packages: {} });
-    answer = { recording: await judge(createSimupico, new Board(), lab.net, { ...data, clock: now - new Date().getTimezoneOffset() * 60 }) };
+    answer = { recording: await judge(createSimupico, new Board(), lab, { ...data, clock: now - new Date().getTimezoneOffset() * 60 }) };
   } catch (e) {
     answer = { failure: String((e as Error)?.message ?? e) };
   }

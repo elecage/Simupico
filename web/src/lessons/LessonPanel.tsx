@@ -8,6 +8,7 @@ import { t } from "../i18n";
 import { boardSignals, busCatalog } from "../parts";
 import type { Task } from "../../../host/judge.mjs";
 import type { CheckAnswer } from "./check.worker";
+import SECRETS from "../../board/secrets.py?raw";
 import { doneLessons, markDone } from "./done";
 import { chapterOf, grade, LESSONS, story, type Lesson, type Result } from "./lessons";
 import { Rec } from "./record";
@@ -15,7 +16,7 @@ import { Rec } from "./record";
 /** A program that takes longer than this to simulate is given up (ms). */
 const PATIENCE_MS = 60_000;
 
-export const lessonProject = (l: Lesson): Project => ({ ...circuit(l.circuit), files: [{ path: "main.py", text: l.code }], entry: "main.py", lesson: l.id });
+export const lessonProject = (l: Lesson): Project => ({ ...circuit(l.circuit), files: [{ path: "main.py", text: l.code }, ...(l.secrets ? [{ path: "secrets.py", text: SECRETS }] : [])], entry: "main.py", lesson: l.id });
 
 interface Props {
   lesson: Lesson;

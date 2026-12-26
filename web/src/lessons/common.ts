@@ -18,6 +18,8 @@ export interface Lesson {
   /** Of `book/circuits.ts`. */
   circuit: string;
   code: string;
+  /** Its secrets.py is on the board too. */
+  secrets?: true;
   /** How long the program is watched. */
   seconds: number;
   script: Script;
@@ -70,3 +72,27 @@ export const first = (...tests: ((r: Rec) => string | null)[]) => (r: Rec) => {
 
 /** The program must be written with something. */
 export const uses = (what: RegExp, say: string) => (r: Rec) => (what.test(r.source.replace(/#.*/g, "")) ? null : say);
+
+/** What was printed in the second after a line was typed, without the echo. */
+export function replies(r: Rec, at: number, typed: string): string[] {
+  const said = r.lines.filter((l) => l.at >= at && l.at < at + 900).map((l) => l.text.trim());
+  const echo = said.findIndex((l) => l.endsWith(typed));
+  return said.filter((l, i) => i !== echo && l);
+}
+
+/** Lines typed in, each with what must be printed for it: a number, or a text the answer holds. */
+export const typed = (questions: [at: number, line: string, want: string | number][]) => (r: Rec) => {
+  for (const [at, line, want] of questions) {
+    const said = replies(r, at, line);
+    const good = said.some((l) => (typeof want === "string" ? l.includes(want) : (l.match(/-?\d+(\.\d+)?/g) ?? []).some((n) => Math.abs(Number(n) - want) < 0.01)));
+    if (good) continue;
+    if (!said.length) return t("{line|을/를} 넣었는데 답이 없습니다.", { line: `"${line}"` });
+    return t("{line|을/를} 넣으면 {want|이/가} 나와야 하는데 {got|이/가} 나왔습니다.", { line: `"${line}"`, want, got: said.join(" / ") });
+  }
+  return null;
+};
+/** The script that types them. */
+export const type = (questions: [number, string, unknown][]) => questions.map(([at, line]) => ({ at, type: `${line}\r` }));
+
+/** What differs from the numbers printed in several stretches of time. */
+export const printedAt = (list: [want: number, from: number, to: number][], off: number) => first(...list.map(([want, from, to]) => printed(want, from, to, off)));

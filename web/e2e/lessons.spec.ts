@@ -54,3 +54,25 @@ test("an exercise about the circuit is solved by changing a part", async ({ page
   await check(page).click();
   await expect(page.locator(".passed")).toBeVisible({ timeout: 20_000 });
 });
+
+test("an exercise with the phone's browser: secrets are there, and the story tells what the phone asked", async ({ page }) => {
+  await page.goto("./?l=ch25-2");
+  await expect(page.getByRole("tab", { name: "secrets.py" })).toBeVisible();
+  await check(page).click();
+  await expect(results(page)).toContainText("상태 코드 400이 와야 하는데 200이 왔습니다", { timeout: 20_000 });
+  await expect(page.getByTestId("story")).toContainText("6초: 휴대폰이 GET /level?v=150");
+});
+
+test("an exercise solved with a module of its own", async ({ page }) => {
+  await page.goto("./?l=ch37-1");
+  await typeCode(page, `from rule import Rule\nrule = Rule()\nwhile True:\n    print("경보" if rule.update(float(input())) else "정상")\n`);
+  await check(page).click();
+  await expect(results(page)).toContainText("ImportError", { timeout: 20_000 });
+  await page.getByRole("button", { name: "파일 추가" }).click();
+  await page.keyboard.type("rule.py");
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("tab", { name: "rule.py" })).toBeVisible();
+  await typeCode(page, `class Rule:\n    alarm = False\n    def update(self, t):\n        self.alarm = t >= 30 or (self.alarm and t > 28)\n        return self.alarm\n`);
+  await check(page).click();
+  await expect(page.locator(".passed")).toBeVisible({ timeout: 20_000 });
+});
