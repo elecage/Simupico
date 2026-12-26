@@ -165,5 +165,5 @@ test("English", async ({ page }) => {
   await page.goto("./?lang=en");
   await expect(runButton(page)).toHaveText("▶ Run");
   await page.getByRole("button", { name: "Open", exact: true }).click();
-  await expect(page.locator("dialog summary").nth(4)).toHaveText("5 Digital output");
+  await expect(page.locator("dialog summary").nth(4)).toContainText("5 Digital outputExercises 0/3");
 });

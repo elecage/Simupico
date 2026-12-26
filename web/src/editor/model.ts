@@ -46,6 +46,8 @@ export interface Project {
   assets?: { url: string; path: string }[];
   /** The textbook program it began as. */
   from?: { chapter: string; title: string };
+  /** The exercise it answers (`lessons/lessons.ts`). */
+  lesson?: string;
 }
 
 /** The circuit as the Rust core sees it (`simupico_circuit::netlist::Circuit`). */

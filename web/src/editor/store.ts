@@ -75,6 +75,7 @@ export function parse(source: string): Saved {
     entry: files.some((f) => f.path === j.entry) ? text(j.entry) : files[0].path,
     ...(assets.length ? { assets } : {}),
     ...(from ? { from } : {}),
+    ...(/^ch\d\d-\d+$/.test(text(j.lesson)) ? { lesson: text(j.lesson) } : {}),
   };
 }
 

@@ -56,3 +56,16 @@ test("wires two pins by tapping, and takes the wire out", async ({ page }) => {
   await page.getByTestId("sheet").getByRole("button", { name: "삭제" }).tap();
   await expect(page.locator('[data-id="led1"]')).toHaveCount(0);
 });
+
+test("an exercise has its own tab", async ({ page }) => {
+  await page.goto("./?l=ch06-2");
+  await expect(page.locator(".lesson")).toContainText("스탠드 스위치");
+  await page.getByRole("button", { name: "확인하기" }).tap();
+  await expect(page.getByTestId("results").locator(".no").first()).toBeVisible({ timeout: 20_000 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBe(0);
+  await page.locator(".tabs").getByRole("button", { name: "코드" }).tap();
+  await expect(page.locator(".lesson")).toBeHidden();
+  await page.locator(".tabs").getByRole("button", { name: "실습" }).tap();
+  // The result is still there.
+  await expect(page.getByTestId("results")).toBeVisible();
+});

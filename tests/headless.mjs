@@ -4,7 +4,8 @@ import { BoardHost, setByPc } from "../host/board-host.mjs";
 import { Lab } from "../host/net/lab.mjs";
 import initBoard, { Board } from "../crates/board/pkg/simupico_board.js";
 
-const { default: createSimupico } = await import(`../port/${process.env.SIMUPICO_BUILD ?? "build"}/simupico.mjs`);
+export { Board };
+export const { default: createSimupico } = await import(`../port/${process.env.SIMUPICO_BUILD ?? "build"}/simupico.mjs`);
 await initBoard({ module_or_path: fs.readFileSync(new URL("../crates/board/pkg/simupico_board_bg.wasm", import.meta.url)) });
 
 const FLASH_BYTES = 0x280000;

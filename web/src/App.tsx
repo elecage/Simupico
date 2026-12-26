@@ -11,11 +11,13 @@ import { useCircuitHistory } from "./editor/history";
 import { Inspector } from "./editor/Inspector";
 import { newId, pinKey, type PinRef, type Project, type SourceFile } from "./editor/model";
 import { projectNets } from "./editor/nets";
-import { download, lastProject, newProjectId, parse, saveInBrowser, serialize, type Saved } from "./editor/store";
+import { download, lastProject, myProjects, newProjectId, parse, saveInBrowser, serialize, type Saved } from "./editor/store";
 import { typingIn } from "./editor/typing";
 import { t } from "./i18n";
 import { LangSelect } from "./i18n/LangSelect";
 import { NetPanel } from "./net/NetPanel";
+import { LESSON_BY_ID } from "./lessons/lessons";
+import { LessonPanel, lessonProject } from "./lessons/LessonPanel";
 import { netTab, type NetTab } from "./net/uses";
 import { PART_BY_KIND, PARTS } from "./parts";
 import { partVisuals, useRunner } from "./sim/useRunner";
@@ -26,7 +28,7 @@ const fresh = (p: Project, name: string): Saved => ({ ...p, id: newProjectId(), 
 const SAVE_MS = 500;
 const CATEGORIES = [...new Set(PARTS.map((p) => p.category))];
 
-type View = "circuit" | "code" | "console" | "net";
+type View = "lesson" | "circuit" | "code" | "console" | "net";
 
 export function App() {
   const narrow = useNarrow();
@@ -89,6 +91,12 @@ export function App() {
     let gone = false;
     void (async () => {
       const wanted = new URLSearchParams(location.search).get("p");
+      const task = LESSON_BY_ID[new URLSearchParams(location.search).get("l") ?? ""];
+      if (task) {
+        await openLesson(task.id);
+        if (!gone) setLoaded(true);
+        return;
+      }
       let first: Saved | undefined;
       if (wanted) {
         try {
@@ -108,6 +116,18 @@ export function App() {
     })();
     return () => void (gone = true);
   }, []);
+
+  /** Goes on with the student's last answer, if there is one. */
+  const openLesson = useCallback(
+    async (id: string, again = false) => {
+      const lesson = LESSON_BY_ID[id];
+      const mine = again ? undefined : (await myProjects()).find((p) => p.lesson === id);
+      open(mine ?? fresh(lessonProject(lesson), lesson.title));
+      setView("lesson");
+    },
+    [open],
+  );
+  const lesson = project.lesson ? LESSON_BY_ID[project.lesson] : undefined;
 
   const latest = useRef(project);
   latest.current = project;
@@ -252,7 +272,10 @@ export function App() {
     },
     [setProject, erase],
   );
-  const original = useCallback((path: string) => originalText(latest.current, path), []);
+  const original = useCallback(async (path: string) => {
+    const p = latest.current;
+    return p.lesson ? (path === "main.py" ? (LESSON_BY_ID[p.lesson]?.code ?? null) : null) : originalText(p, path);
+  }, []);
 
   const usedNet = useMemo(() => netTab(project.files), [project.files]);
   const showNet = narrow ? view === "net" : (netOpen ?? usedNet !== null);
@@ -298,6 +321,8 @@ export function App() {
     </div>
   );
   const inspector = <Inspector project={project} setProject={setProject} selected={selected} onDelete={deleteSelected} />;
+
+  const lessonPanel = lesson && <LessonPanel key={project.id} lesson={lesson} project={project} onOpen={(id, again) => void openLesson(id, again)} />;
 
   return (
     <div className={`app ${narrow ? "narrow" : "wide"}${showNet ? " with-net" : ""}`} data-view={view} data-state={state}>
@@ -390,14 +415,16 @@ export function App() {
       {!narrow && selected && <aside className="inspector" aria-label={t("속성")}>{inspector}</aside>}
 
       <div className="side" hidden={narrow && view === "circuit"}>
+        {narrow && lesson && <div className="side-lesson" hidden={view !== "lesson"}>{lessonPanel}</div>}
         <div className="side-code" hidden={narrow && view !== "code"}>
+          {!narrow && lessonPanel}
           <CodePanel
             projectId={project.id}
             files={project.files}
             entry={project.entry}
             place={place}
             onFiles={onFiles}
-            original={project.from ? original : undefined}
+            original={project.from || lesson ? original : undefined}
             onError={setNotice}
           />
         </div>
@@ -416,8 +443,8 @@ export function App() {
       </div>
 
       {narrow && (
-        <nav className="tabs">
-          {([["circuit", t("회로")], ["code", t("코드")], ["console", t("시리얼")], ["net", t("네트워크")]] as const).map(([v, label]) => (
+        <nav className="tabs" style={{ gridTemplateColumns: `repeat(${lesson ? 5 : 4}, 1fr)` }}>
+          {([...(lesson ? ([["lesson", t("실습")]] as const) : []), ["circuit", t("회로")], ["code", t("코드")], ["console", t("시리얼")], ["net", t("네트워크")]] as const).map(([v, label]) => (
             <button key={v} aria-current={view === v ? "page" : undefined} onClick={() => setView(v)}>
               {label}
               {v === "code" && failed && view !== "code" && <span className="dot" />}
@@ -436,6 +463,7 @@ export function App() {
         <BookDialog
           onOpen={(p, name) => open(fresh(p, name))}
           onOpenSaved={open}
+          onLesson={(id) => void openLesson(id)}
           onNew={() => open(fresh(newProject(), t("새 프로젝트")))}
           onFile={(f) => void openFile(f)}
           onClose={() => setDialog(false)}

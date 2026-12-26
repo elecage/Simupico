@@ -4,6 +4,8 @@ import { useEffect, useRef, useState } from "react";
 import { t } from "../i18n";
 import type { Project } from "../editor/model";
 import { myProjects, removeProject, type Saved } from "../editor/store";
+import { chapterOf, LESSONS } from "../lessons/lessons";
+import { doneLessons } from "../lessons/done";
 import { boardOnly, bookIndex, chapterTitle, openProgram, ownWiring, wired, type Chapter, type Program } from "./files";
 
 const NEEDS: Record<NonNullable<Program["needs"]>, string> = {
@@ -13,12 +15,14 @@ const NEEDS: Record<NonNullable<Program["needs"]>, string> = {
 interface Props {
   onOpen: (p: Project, name: string) => void;
   onOpenSaved: (p: Saved) => void;
+  onLesson: (id: string) => void;
   onNew: () => void;
   onFile: (f: File) => void;
   onClose: () => void;
 }
 
-export function BookDialog({ onOpen, onOpenSaved, onNew, onFile, onClose }: Props) {
+export function BookDialog({ onOpen, onOpenSaved, onLesson, onNew, onFile, onClose }: Props) {
+  const [done] = useState(doneLessons);
   const dialog = useRef<HTMLDialogElement>(null);
   const [chapters, setChapters] = useState<Chapter[] | null>(null);
   const [mine, setMine] = useState<Saved[]>([]);
@@ -91,15 +95,27 @@ export function BookDialog({ onOpen, onOpenSaved, onNew, onFile, onClose }: Prop
       {!chapters && !failure && <p className="hint">{t("불러오는 중…")}</p>}
       {chapters?.map((c) => {
         const programs = found(c);
-        if (!programs.length) return null;
+        const all = LESSONS.filter((l) => chapterOf(l.id) === c.id);
+        const tasks = programs === c.programs ? all : all.filter((l) => l.title.toLowerCase().includes(q));
+        if (!programs.length && !tasks.length) return null;
         const ready = wired(c.id) || boardOnly(c.id);
         return (
           <details key={c.id} open={q ? true : undefined}>
             <summary>
               <span className="chapter-no">{Number(c.id.slice(2))}</span> {chapterTitle(c.id)}
+              {all.length > 0 && <em className="count">{t("실습 {a}/{b}", { a: all.filter((l) => done.has(l.id)).length, b: all.length })}</em>}
               {!ready && <em>{t("배선 준비 중")}</em>}
             </summary>
             <ul>
+              {tasks.map((l) => (
+                <li key={l.id}>
+                  <button className="program lesson-item" onClick={() => onLesson(l.id)}>
+                    <b>{t("실습 {n}", { n: l.id.split("-")[1] })}</b>
+                    <span>{l.title}</span>
+                    {done.has(l.id) && <em className="done">✓ {t("해냄")}</em>}
+                  </button>
+                </li>
+              ))}
               {programs.map((p) => (
                 <li key={`${p.app}/${p.entry}`}>
                   <button className="program" disabled={!!busy} onClick={() => void open(c, p)}>
