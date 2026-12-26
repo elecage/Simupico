@@ -6,3 +6,4 @@ dist/
 __pycache__/
 crates/board/pkg/
 video/out/
+video/.tools/

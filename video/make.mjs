@@ -5,10 +5,11 @@ import fs from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
 import { FAST, film, Studio, WINDOW } from "./studio.mjs";
+import { CHROMIUM, ENV, OUT, PYTHON } from "./tools.mjs";
 import { job, sentences, shown, unread } from "./words.mjs";
 
 const { chromium } = createRequire(new URL("../web/package.json", import.meta.url))("@playwright/test");
-const out = path.resolve(process.env.OUT ?? "video/out");
+const out = OUT;
 const url = process.env.PAGE ?? "http://localhost:4173/";
 const RATE = 44100;
 /** Silence (ms): between two sentences; after something was done, to look at it; in the middle of a sentence; before a new part. */
@@ -33,7 +34,7 @@ const jobs = all.map((s) => job(out, s)).filter((j) => !fs.existsSync(j.file));
 if (!FAST) {
   const readers = [0, 1, 2, 3].map((i) => jobs.filter((_, k) => k % 4 === i)).filter((list) => list.length);
   await Promise.all(readers.map((list) => new Promise((done, fail) => {
-    const p = spawn(process.env.PYTHON ?? "python3", [new URL("voice.py", import.meta.url).pathname], { stdio: ["pipe", "ignore", "inherit"] });
+    const p = spawn(PYTHON, [new URL("voice.py", import.meta.url).pathname], { env: ENV, stdio: ["pipe", "ignore", "inherit"] });
     p.on("exit", (code) => (code ? fail(new Error("voice.py failed")) : done()));
     p.stdin.end(JSON.stringify(list));
   })));
@@ -42,7 +43,7 @@ if (!FAST) {
 if (process.env.VOICE_ONLY) process.exit();
 
 for (const [name, script] of scripts) {
-  const browser = await chromium.launch({ executablePath: process.env.CHROMIUM, args: WINDOW });
+  const browser = await chromium.launch({ executablePath: CHROMIUM, args: WINDOW });
   const dir = path.join(out, `${name}.frames`);
   fs.rmSync(dir, { recursive: true, force: true });
   try {

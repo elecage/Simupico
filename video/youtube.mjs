@@ -5,6 +5,7 @@
 import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { OUT } from "./tools.mjs";
 import { sentences, shown } from "./words.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -84,7 +85,7 @@ ${[...TAGS, ...(name === "guide" ? ["사용법"] : [t.title])].join(", ")}
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const out = process.env.OUT ?? path.join(here, "out");
+  const out = OUT;
   const names = process.argv.length > 2 ? process.argv.slice(2) : readdirSync(path.join(here, "scripts")).map((f) => f.replace(".mjs", ""));
   writeFileSync(path.join(out, "playlist.txt"), playlist);
   for (const n of names) {
