@@ -2895,7 +2895,7 @@ impl CircuitSim {
                         let fresh = if oled {
                             Device::Oled(Box::new(Ssd1306::new(0x3C)))
                         } else {
-                            Device::Sd(Box::new(SdCard::new(size)))
+                            Device::Sd(Box::new(SdCard::formatted(size)))
                         };
                         self.devices.insert(p.id.clone(), fresh);
                     }

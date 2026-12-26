@@ -49,8 +49,9 @@ const bytes = (data) => (typeof data === "string" ? new TextEncoder().encode(dat
 /**
  * `wires` are pairs like ["mcu.GP15", "r1.1"], `parts` maps ids to
  * [kind, properties], `program` runs once, `script` holds things to do at a time in ms.
+ * `drawn` is a whole circuit in their place: what `setCircuit` takes.
  */
-export async function run(files, { seconds = 5, parts = {}, wires = [], script = [], program = "main.py" } = {}) {
+export async function run(files, { seconds = 5, parts = {}, wires = [], script = [], program = "main.py", drawn } = {}) {
     const board = new Board();
     const pin = (s) => ({ part: s.slice(0, s.indexOf(".")), pin: s.slice(s.indexOf(".") + 1) });
     const circuit = {
@@ -60,7 +61,8 @@ export async function run(files, { seconds = 5, parts = {}, wires = [], script =
         ],
         wires: wires.map(([a, b]) => ({ a: pin(a), b: pin(b) })),
     };
-    board.setCircuit(JSON.stringify(circuit), "{}", "{}");
+    if (drawn) board.setCircuit(...drawn);
+    else board.setCircuit(JSON.stringify(circuit), "{}", "{}");
     const list = Object.entries(files).map(([path, data]) => ({ path, data: bytes(data) }));
     const host = new HeadlessHost(board, list, seconds * 1e9, script);
     host.module = await createSimupico({ host });

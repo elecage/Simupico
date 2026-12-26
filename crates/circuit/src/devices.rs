@@ -637,6 +637,59 @@ impl SdCard {
         }
     }
 
+    /// A card as it comes from the shop: empty, with a FAT file system.
+    pub fn formatted(size_mb: u32) -> Self {
+        let mut sd = Self::new(size_mb);
+        let sectors = sd.blocks;
+        const RESERVED: u32 = 1;
+        const ROOT: u32 = 32; // 512 entries
+        let mut per_cluster = 1;
+        while sectors / per_cluster > 65_000 {
+            per_cluster *= 2;
+        }
+        let clusters = sectors / per_cluster;
+        let fat12 = clusters < 4085;
+        let fat_bytes = if fat12 {
+            clusters * 3 / 2 + 6
+        } else {
+            clusters * 2 + 4
+        };
+        let fat = fat_bytes.div_ceil(SD_BLOCK as u32);
+        debug_assert!(sectors > RESERVED + 2 * fat + ROOT);
+
+        let mut b = [0u8; SD_BLOCK];
+        b[..11].copy_from_slice(b"\xEB\x3C\x90MSDOS5.0");
+        b[11..13].copy_from_slice(&(SD_BLOCK as u16).to_le_bytes());
+        b[13] = per_cluster as u8;
+        b[14..16].copy_from_slice(&(RESERVED as u16).to_le_bytes());
+        b[16] = 2; // FATs
+        b[17..19].copy_from_slice(&(ROOT as u16 * 16).to_le_bytes());
+        match u16::try_from(sectors) {
+            Ok(n) => b[19..21].copy_from_slice(&n.to_le_bytes()),
+            Err(_) => b[32..36].copy_from_slice(&sectors.to_le_bytes()),
+        }
+        b[21] = 0xF8;
+        b[22..24].copy_from_slice(&(fat as u16).to_le_bytes());
+        b[24] = 63; // sectors per track, heads: unused
+        b[26] = 255;
+        b[36] = 0x80;
+        b[38] = 0x29;
+        b[39..43].copy_from_slice(&0x5049_434Fu32.to_le_bytes());
+        b[43..54].copy_from_slice(b"SIMUPICO   ");
+        b[54..62].copy_from_slice(if fat12 { b"FAT12   " } else { b"FAT16   " });
+        b[510..].copy_from_slice(&[0x55, 0xAA]);
+        sd.write_block(0, &b);
+        let head: &[u8] = if fat12 {
+            &[0xF8, 0xFF, 0xFF]
+        } else {
+            &[0xF8, 0xFF, 0xFF, 0xFF]
+        };
+        sd.write_block(RESERVED, head);
+        sd.write_block(RESERVED + fat, head);
+        sd.dirty = false;
+        sd
+    }
+
     /// Protocol state back to power-up; the contents stay.
     pub fn power_cycle(&mut self) {
         let mut fresh = Self::new(1);
@@ -1547,7 +1600,8 @@ impl Ds18b20 {
             return;
         };
         let w = now - fall;
-        if w >= 480e-6 {
+        // (MicroPython holds it for exactly 480 µs: not lost to rounding.)
+        if w >= 479e-6 {
             // Reset: presence pulse after 30 µs, 120 µs long.
             self.plan.clear();
             self.plan.push_back((now + 30e-6, true));

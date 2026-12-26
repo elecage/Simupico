@@ -1,0 +1,4 @@
+public/book/
+tsconfig.tsbuildinfo
+test-results/
+playwright-report/

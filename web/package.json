@@ -1,0 +1,37 @@
+{
+  "name": "simupico-web",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "book": "node scripts/book.mjs",
+    "dev": "vite",
+    "build": "node scripts/book.mjs && tsc -b && vite build",
+    "typecheck": "tsc -b",
+    "test": "node --test test/*.test.ts",
+    "preview": "vite preview",
+    "e2e": "playwright test",
+    "test:programs": "node test/programs.mjs"
+  },
+  "dependencies": {
+    "@codemirror/autocomplete": "6.20.4",
+    "@codemirror/commands": "6.11.1",
+    "@codemirror/lang-python": "6.2.1",
+    "@codemirror/language": "6.13.1",
+    "@codemirror/search": "6.7.2",
+    "@codemirror/state": "6.7.6",
+    "@codemirror/view": "6.43.15",
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0"
+  },
+  "devDependencies": {
+    "@lezer/highlight": "^1.2.5",
+    "@playwright/test": "^1.63.0",
+    "@types/node": "^26.6.12",
+    "@types/react": "^19.1.0",
+    "@types/react-dom": "^19.1.0",
+    "@vitejs/plugin-react": "^5.0.0",
+    "typescript": "~5.8.3",
+    "vite": "^7.0.0"
+  }
+}

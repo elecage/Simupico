@@ -12,9 +12,15 @@
 5. `npm run test:book` — 교재 프로그램을 모두 돌려 `book/status.json`과 비교한다. 일부만: `node tests/book.mjs ch12`.
    결과가 좋아졌으면 `node tests/book.mjs --update`로 갱신하고 `docs/plan.md`의 표도 고친다.
 
+화면은 `web/`에서: `npm run build`(교재 자료 생성과 타입 검사 포함), `npm test`, `npm run test:programs`(장별 회로로 프로그램 실행),
+`npm run e2e -- --trace off`(`dist/`를 검사한다. 다른 브라우저를 쓰려면 `CHROMIUM`에 경로).
+
 `port/upstream`, `port/build`, `crates/board/pkg`, `target`은 커밋하지 않는다.
 
 ## 규칙
+
+- 화면에 보이는 한국어는 `t("…")`로 감싸고 영어를 `web/src/i18n/en/`에 넣는다. 빠지거나 남으면 `npm test`가 실패한다.
+- 장의 회로는 `web/src/book/circuits.ts`에 교재 그림의 구멍 위치대로 적고, `web/test/circuits.test.ts`에 배선을 적어 둔다.
 
 - 원본을 고쳤으면 `git -C port/upstream diff -- py extmod ports > port/patches/simulator.patch`로 패치를 갱신한다.
   고치는 곳은 되도록 적게 두고, 하드웨어 동작은 `port/sim.c`와 `crates/board`에 둔다.

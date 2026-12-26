@@ -4,7 +4,8 @@
 실습하는 것을 목표로 만들고 있습니다. 화면과 회로 엔진은 [Simucleo](https://github.com/elecage/Simucleo)에서 가져오고,
 실험은 「라즈베리파이 피코 2W 레이드」를 따라갑니다.
 
-아직 개발 초기라 화면이 없습니다. 지금은 명령줄에서 프로그램을 돌려 볼 수 있습니다. 앞으로 만들 것은 [docs/plan.md](docs/plan.md)에 있습니다.
+교재의 프로그램을 골라 열면 배선된 회로가 함께 나옵니다. 코드를 고쳐 실행하고, 버튼과 가변저항을 만지고, 시리얼 콘솔로 보드와 대화합니다.
+컴퓨터와 스마트폰에서 씁니다. Wi-Fi, 블루투스, PIO는 아직 없습니다. 만들 순서는 [docs/plan.md](docs/plan.md)에 있습니다.
 
 ## 어떻게 동작하나
 
@@ -27,6 +28,22 @@ make -C port -j4
 ```bash
 npm run board
 ```
+
+여기까지 되면 `web/`에서 화면을 띄웁니다.
+
+```bash
+npm install
+```
+
+```bash
+npm run book
+```
+
+```bash
+npm run dev
+```
+
+화면 없이 프로그램 하나만 돌릴 수도 있습니다.
 
 ```bash
 node tests/run.mjs 프로그램.py --seconds 5

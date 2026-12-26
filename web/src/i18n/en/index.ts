@@ -1,0 +1,12 @@
+// Every English dictionary, merged. A key may appear in more than one group
+// only with the same English (test/i18n.test.ts checks).
+import { APP } from "./app.ts";
+import { BOOK } from "./book.ts";
+import { PARTS } from "./parts.ts";
+import { RFID } from "./rfid.ts";
+import { TFT } from "./tft.ts";
+import { TIER10 } from "./tier10.ts";
+import { THERMOCOUPLE } from "./thermocouple.ts";
+
+export const GROUPS: Record<string, Record<string, string>> = { APP, BOOK, PARTS, RFID, TFT, THERMOCOUPLE, TIER10 };
+export const EN: Record<string, string> = Object.assign({}, ...Object.values(GROUPS));

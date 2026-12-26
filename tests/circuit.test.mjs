@@ -122,3 +122,15 @@ n.write()`, {
     assert.equal(v?.leds?.[0], 0xff0000, JSON.stringify(v));
     assert.equal(v.leds[7], 0x001020);
 });
+
+test("a DS18B20 answers every reset of the driver", async () => {
+    const { text } = await go(`
+from machine import Pin
+import _onewire
+p = Pin(8, Pin.OPEN_DRAIN, Pin.PULL_UP, value=1)
+print(sum(_onewire.reset(p) for i in range(50)))`, {
+        parts: { s: ["ds18b20", { temp: 25, serial: "" }], r: ["resistor", { ohms: "4.7k" }] },
+        wires: [["mcu.GP8", "s.DQ"], ["mcu.3V3", "s.VDD"], ["mcu.GND", "s.GND"], ["r.1", "s.DQ"], ["r.2", "mcu.3V3"]],
+    });
+    assert.equal(text, "50\n");
+});
