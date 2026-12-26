@@ -21,7 +21,7 @@ const ABOUT = `■ 시뮬레이터 Simupico
 ■ 교재 「라즈베리파이 피코 2W 레이드」
 영상의 실습은 위키독스에 공개한 이 교재의 차례를 따릅니다. 원리와 자세한 설명은 교재에서 확인하세요.
 교재 보기: ${LINKS.book}`;
-const TAGS = ["라즈베리파이 피코", "피코 2 W", "Raspberry Pi Pico 2 W", "MicroPython", "마이크로파이썬", "시뮬레이터", "Simupico", "Dr MCU"];
+const TAGS = ["라즈베리파이 피코", "피코 2 W", "Raspberry Pi Pico 2 W", "MicroPython", "마이크로파이썬", "시뮬레이터", "Simupico", "Dr.MCU"];
 
 export const playlist = `제목
 라즈베리파이 피코 2 W 실습 | Simupico와 MicroPython
