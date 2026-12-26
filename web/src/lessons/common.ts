@@ -49,7 +49,7 @@ export function during(id: string, on: boolean, times: [number, number][]) {
 
 export const START_PIN = "from machine import Pin\nimport time\n\n";
 export const LED_BUTTON = `${START_PIN}led = Pin(15, Pin.OUT)\nbutton = Pin(17, Pin.IN, Pin.PULL_UP)    # ${t("누르면 0")}\n\n`;
-export const here = `# ${t("여기부터 써 보세요")}\n`;
+export const here = `# ${t("여기부터 작성하세요")}\n`;
 
 /** What differs from the numbers printed between two times: all of them must fit. */
 export function printed(want: number, from: number, to: number, off: number) {

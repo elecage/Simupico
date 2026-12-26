@@ -30,6 +30,10 @@ export async function problems() {
       taught.set(n, f);
     }
     for (const n of namesIn(s.code ?? "")) if (!taught.has(n)) wrong.push(`${f}: ${n} is not explained`);
+    // (The author's wording: 코드를 작성하다, 수정하다; not 쓰다, 고치다. No colloquial 돌려 보다, 저절로, 까닭.)
+    for (const x of s.steps) if (/코드[를가]? ?(쓰|쓴|쓸|써|씁)|쓴 코드|고[치칩친쳐칠]|돌려 보|저절로|까닭/.test([x.say, ...(x.full?.lines ?? []), ...(x.card?.lines ?? [])].join("\n"))) wrong.push(`${f}: wording: ${x.say}`);
+    // Two sentences with one action: the voice would run ahead of the screen.
+    for (const x of s.steps) if (x.do && sentences(x.say ?? "").length > 1) wrong.push(`${f}: more than one sentence for what is done: ${x.say}`);
     for (const x of s.steps) for (const t of x.say ? sentences(x.say) : []) if (unread(t).length) wrong.push(`${f}: how is ${unread(t)} read? ${t}`);
   }
   return wrong;

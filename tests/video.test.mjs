@@ -16,4 +16,6 @@ test("the names a program uses", () => {
 test("what is shown and what is read", () => {
   assert.equal(shown("{15번|십오번} 핀"), "15번 핀");
   assert.equal(read("GP15에 330Ω, {15번|십오번} 핀"), "지피 십오에 삼백삼십 옴, 십오번 핀");
+  assert.equal(shown("채점합니다"), "채점합니다");
+  assert.equal(read("채점합니다"), "채쩜합니다");
 });

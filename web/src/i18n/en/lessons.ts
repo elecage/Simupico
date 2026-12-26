@@ -20,7 +20,7 @@ export const LESSONS: Record<string, string> = {
   "{from}~{to}초에 {part|이/가} 꺼져 있던 때가 있습니다.": "{part} was off at some time from {from} to {to} s.",
   "{from}~{to}초에 {part|이/가} 켜져 있던 때가 있습니다.": "{part} was on at some time from {from} to {to} s.",
   "누르면 0": "0 when pressed",
-  "여기부터 써 보세요": "Start here",
+  "여기부터 작성하세요": "Start here",
   "LED 켜기": "Turning on an LED",
   "GP15에 연결된 LED를 켜고, 프로그램이 끝난 뒤에도 켜진 채로 두세요.": "Turn on the LED on GP15 and leave it on after the program has ended.",
   "GP15를 출력으로 쓰려면 Pin(15, Pin.OUT)으로 핀을 만듭니다.": "To use GP15 as an output, make the pin with Pin(15, Pin.OUT).",

@@ -1,3 +1,6 @@
+import { createHash } from "node:crypto";
+import path from "node:path";
+
 // What the captions show and what the voice reads. A script writes
 // {shown|read} where a word is read in a way of its own; the common ones are here.
 const DIGITS = ["영", "일", "이", "삼", "사", "오", "육", "칠", "팔", "구"];
@@ -17,7 +20,12 @@ const WORDS = [
   [/Pico 2 W|피코 2 W/g, "피코 투 더블유"], [/Simupico/g, "시뮤피코"], [/MicroPython/g, "마이크로파이썬"],
   [/SyntaxError/g, "신택스 에러"], [/main\.py/g, "메인 파이"], [/>>>/g, "꺾쇠 세 개"],
   [/\b(\d{1,4})\s?Ω/g, unit("옴")], [/\b(\d{1,4})\s?V\b/g, unit("볼트")], [/\b(\d{1,4})\s?mA\b/g, unit("밀리암페어")], [/Ctrl\+C/g, "컨트롤 씨"], [/Ctrl\+Z/g, "컨트롤 제트"],
+  // Tensed though the spelling does not show it: the voice would read them as written.
+  [/채점/g, "채쩜"], [/문법/g, "문뻡"], [/글자/g, "글짜"], [/조건/g, "조껀"],
 ];
+
+/** Which of the ten voices, and how fast: 1 is about six syllables a second, too fast for explaining. */
+export const VOICE = { sid: 0, speed: 0.95 };
 
 export const shown = (text) => text.replace(/\{([^|{}]*)\|[^{}]*\}/g, "$1");
 export function read(text) {
@@ -28,3 +36,9 @@ export function read(text) {
 /** Latin letters left over: the voice would read them as English. */
 export const unread = (text) => read(text).match(/[A-Za-z_]{2,}/g) ?? [];
 export const sentences = (text) => text.split(/(?<=[.?!])\s+/).filter(Boolean);
+/** What voice.py is asked for; the file's name changes with the text and the voice. */
+export const job = (out, s) => {
+  const text = read(s);
+  const id = createHash("sha1").update(JSON.stringify([text, VOICE])).digest("hex").slice(0, 16);
+  return { ...VOICE, text, file: path.join(out, "voice", `${id}.wav`) };
+};

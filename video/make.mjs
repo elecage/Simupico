@@ -1,23 +1,22 @@
 // node video/make.mjs <script> [...]: reads the script aloud, plays it on the
 // built page, and writes <out>/<script>.mp4 and .srt. See README.md.
 import { spawn, spawnSync } from "node:child_process";
-import { createHash } from "node:crypto";
 import fs from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
 import { FAST, film, Studio, WINDOW } from "./studio.mjs";
-import { read, sentences, shown, unread } from "./words.mjs";
+import { job, sentences, shown, unread } from "./words.mjs";
 
 const { chromium } = createRequire(new URL("../web/package.json", import.meta.url))("@playwright/test");
 const out = path.resolve(process.env.OUT ?? "video/out");
 const url = process.env.PAGE ?? "http://localhost:4173/";
 const RATE = 44100;
-const GAP = 220;
+/** Silence (ms): between two sentences; after something was done, to look at it; in the middle of a sentence; before a new part. */
+const PAUSE = { talk: 1000, look: 1300, on: 400, part: 900 };
 const run = (cmd, args) => {
   const r = spawnSync(cmd, args, { encoding: "utf8" });
   if (r.status !== 0) throw new Error(`${cmd}: ${r.stderr}`);
 };
-const voiceFile = (s) => path.join(out, "voice", `${createHash("sha1").update(read(s)).digest("hex").slice(0, 16)}.wav`);
 /** Samples of a WAV written by voice.py (its header is 44 bytes). */
 const samples = (file) => {
   const b = fs.readFileSync(file).subarray(44);
@@ -29,7 +28,7 @@ const scripts = await Promise.all(names.map(async (n) => [n, (await import(`./sc
 const all = [...new Set(scripts.flatMap(([, s]) => s.steps.flatMap((x) => (x.say ? sentences(x.say) : []))))];
 for (const s of all) if (unread(s).length) throw new Error(`how is this read? ${unread(s)}: ${s}`);
 fs.mkdirSync(path.join(out, "voice"), { recursive: true });
-const jobs = all.map((s) => ({ text: read(s), file: voiceFile(s) })).filter((j) => !fs.existsSync(j.file));
+const jobs = all.map((s) => job(out, s)).filter((j) => !fs.existsSync(j.file));
 // One reader does not make good use of more than one core: several share the work.
 if (!FAST) {
   const readers = [0, 1, 2, 3].map((i) => jobs.filter((_, k) => k % 4 === i)).filter((list) => list.length);
@@ -54,6 +53,7 @@ for (const [name, script] of scripts) {
     await v.wait(600);
     const t0 = Date.now();
     for (const [i, x] of script.steps.entries()) {
+      if (i && x.step !== undefined) await v.wait(PAUSE.part);
       if (x.full !== undefined) await v.full(x.full);
       if (x.step !== undefined) await v.step(x.step);
       if (x.card !== undefined) await v.card(x.card);
@@ -63,14 +63,16 @@ for (const [name, script] of scripts) {
             await v.caption(shown(s));
             continue;
           }
-          const pcm = samples(voiceFile(s));
+          const pcm = samples(job(out, s).file);
           await v.caption(shown(s));
           said.push({ at: Date.now(), ms: (pcm.length / RATE) * 1000, text: shown(s), pcm });
-          await v.wait((pcm.length / RATE) * 1000 + GAP);
+          await v.wait((pcm.length / RATE) * 1000);
+          if (!x.do) await v.wait(PAUSE.talk);
         }
       };
       try {
         await Promise.all([speak(), x.do ? v.wait(x.after ?? 0).then(() => x.do(v)) : null]);
+        if (x.do) await v.wait(/[.?!]$/.test(x.say ?? "") ? PAUSE.look : PAUSE.on);
       } catch (e) {
         await v.page.screenshot({ path: path.join(out, `${name}.failed.png`) });
         throw new Error(`${name}, step ${i} (${(x.say ?? "").slice(0, 40)}): ${e.message}`, { cause: e });
