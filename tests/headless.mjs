@@ -36,6 +36,7 @@ class HeadlessHost extends BoardHost {
     yield(now) {
         this.net.next(now);
         while (this.script.length && this.script[0].at * 1e6 <= now) {
+            this.reach(now);
             this.script.shift().do(this);
             this.poke();
         }

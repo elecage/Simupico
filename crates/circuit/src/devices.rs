@@ -1349,7 +1349,8 @@ impl Sonar {
         let Some(rise) = self.trig_rise.take() else {
             return;
         };
-        if now - rise < 10e-6 {
+        // (Exactly 10 µs, as a PIO program makes them, is enough.)
+        if now - rise < 9.99e-6 {
             self.short_trigger = Some(now - rise);
             return;
         }
@@ -2744,6 +2745,8 @@ pub enum Device {
     Gps(Box<crate::tier11::Gps>),
     Dc(crate::tier11::DcGear),
     Bio(crate::tier11::BioSignal),
+    Cap(crate::tier12::Capacitor),
+    Gun(Box<crate::tier12::SpeedGun>),
 }
 
 impl Device {
@@ -2786,6 +2789,8 @@ impl Device {
             Device::Robot(x) => x.advance(now),
             Device::Dc(x) => x.advance(now),
             Device::Bio(x) => x.advance(now),
+            Device::Cap(x) => x.advance(now),
+            Device::Gun(x) => x.advance(now),
             _ => {}
         }
     }
@@ -2815,6 +2820,7 @@ impl Device {
             Device::Robot(x) => x.output(index),
             Device::Tc(t) => t.drive(index),
             Device::Dc(x) => x.output(index),
+            Device::Gun(x) => x.output(index),
             // The GPS's TX idles high.
             Device::Gps(g) => g.powered.then_some(true),
             // LO+ and LO− are high while an electrode is off.
@@ -2854,6 +2860,7 @@ impl Device {
             Device::Process(x) => x.next(),
             Device::Robot(x) => x.next(),
             Device::Dc(x) => x.next_change(),
+            Device::Gun(x) => x.next_change(),
             Device::Gps(x) => x.next_change(),
             _ => None,
         }

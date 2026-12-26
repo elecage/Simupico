@@ -4,6 +4,7 @@ addToLibrary({
     js_advance: (now) => Module.host.advance(now),
     js_pins: (now) => Module.host.pins(now),
     js_uart_tx: (at, id, pin, baud, byte) => Module.host.uartTx(at, id, pin, baud, byte),
+    js_net: (pin) => Module.host.netOf(pin),
     js_pwm: (now, pin, hz, duty) => Module.host.pwm(now, pin, hz, duty),
     js_adc: (now, ch) => Module.host.adc(now, ch),
     js_i2c: (now, id, scl, sda, hz, addr, flags, buf, len) =>

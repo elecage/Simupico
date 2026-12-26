@@ -15,6 +15,8 @@ enum { SIM_I2C_NACK = -1, SIM_I2C_TIMEOUT = -2 };
 double js_advance(double now);
 double js_pins(double now);
 double js_uart_tx(double done_at, int id, int pin, int baud, int byte);
+enum { SIM_UART_DRAWN = 0x1000 };   // with `byte`: the pin shows it bit by bit
+uint32_t js_net(int pin);           // the GPIOs wired to `pin`, itself included
 
 void js_pwm(double now, int pin, double hz, double duty);
 int js_adc(double now, int channel);

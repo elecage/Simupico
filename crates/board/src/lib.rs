@@ -18,8 +18,11 @@ const GPIOS: usize = 30;
 
 // Pin functions (GPIO_FUNC_*).
 const FN_UART: u8 = 2;
+const FN_I2C: u8 = 3;
 const FN_PWM: u8 = 4;
 const FN_SIO: u8 = 5;
+const FN_PIO0: u8 = 6;
+const FN_PIO2: u8 = 8;
 const FN_UART_AUX: u8 = 11;
 
 const I2C_READ: u32 = 1;
@@ -31,6 +34,9 @@ const I2C_TIMEOUT: i32 = -2;
 /// PWM above this rate runs the circuit at this rate with the same duty: the
 /// parts only follow its average.
 const PWM_MAX_HZ: f64 = 50_000.0;
+
+/// Flag on a UART byte that its pin shows bit by bit (`SIM_UART_DRAWN`).
+const UART_DRAWN: u32 = 0x1000;
 
 /// BOOTSEL's place in the input word.
 const BOOTSEL: u32 = 1 << 31;
@@ -227,7 +233,10 @@ impl Board {
             let high = period * duty.clamp(0.0, 1.0);
             // A new level takes effect without disturbing the period.
             let start = match self.pwm[pin] {
-                Some(old) if old.period == period => old.start,
+                // (At 0 or 100 % no edge has moved its start along.)
+                Some(old) if old.period == period => {
+                    old.start + ((now - old.start) / period).floor() * period
+                }
                 _ => now,
             };
             Pwm {
@@ -385,12 +394,16 @@ impl Board {
     /// time of the next event.
     #[wasm_bindgen(js_name = uartTx)]
     pub fn uart_tx(&mut self, done: f64, pin: i32, baud: u32, byte: u32) -> f64 {
+        // The other UARTs read a drawn byte from the line themselves.
+        let drawn = byte & UART_DRAWN != 0;
+        let byte = byte & !UART_DRAWN;
         if pin >= 0 && byte < 0x100 {
             let from = split(pin as usize);
             for id in 0..2 {
                 let (rx, rx_baud) = self.uart_rx[id];
                 let looped = rx >= 0
                     && rx_baud > 0
+                    && !drawn
                     && (rx == pin || self.circuit.joined(from, split(rx as usize)));
                 if looped {
                     if let Some(b) = uart::resample(byte as u8, baud, rx_baud) {
@@ -409,6 +422,16 @@ impl Board {
             }
         }
         self.next()
+    }
+
+    /// The GPIOs on the same net as `pin`, itself included, as a mask.
+    #[wasm_bindgen(js_name = netOf)]
+    pub fn net_of(&self, pin: usize) -> u32 {
+        let others = self
+            .wired
+            .iter()
+            .filter(|&&p| p < GPIOS && self.circuit.joined(split(pin), split(p)));
+        others.fold(1 << pin, |mask, &p| mask | 1 << p)
     }
 
     /// The next byte that has arrived at a UART by now: `id << 16 | data`,
@@ -485,11 +508,14 @@ impl Board {
         let p = &self.pins;
         let on = |word: u32| word >> pin & 1 != 0;
         let output = match p.func[pin] {
-            FN_SIO => on(p.oe).then(|| on(p.out)),
+            FN_SIO | FN_PIO0..=FN_PIO2 => on(p.oe).then(|| on(p.out)),
+            // Open drain: a line is only ever held low.
+            FN_I2C => on(p.oe).then_some(false),
             FN_PWM => self.pwm[pin].map(|w| w.level).or(Some(false)),
-            // An idle transmit line is high; the bytes go by themselves.
-            FN_UART if pin & 3 == 0 => Some(true),
-            FN_UART_AUX if pin & 3 == 2 => Some(true),
+            // An idle transmit line is high; the bytes go by themselves
+            // unless the port draws them.
+            FN_UART if pin & 3 == 0 => Some(on(p.out)),
+            FN_UART_AUX if pin & 3 == 2 => Some(on(p.out)),
             _ => None,
         };
         match (output, on(p.pull_up), on(p.pull_down)) {
@@ -613,5 +639,23 @@ impl Board {
         self.noise ^= self.noise >> 17;
         self.noise ^= self.noise << 5;
         f64::from(self.noise) / f64::from(u32::MAX)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn pwm_goes_from_nothing_straight_to_full() {
+        let mut b = Board::new();
+        b.pwm(0.0, 15, 1000.0, 0.0);
+        b.advance(5.5e6);
+        b.pwm(5.5e6, 15, 1000.0, 1.0);
+        assert_eq!(b.pwm[15].map(|w| w.level), Some(true));
+        b.advance(20.3e6);
+        assert_eq!(b.pwm[15].map(|w| w.level), Some(true));
+        b.pwm(20.3e6, 15, 1000.0, 0.0);
+        assert_eq!(b.pwm[15].map(|w| w.level), Some(false));
     }
 }

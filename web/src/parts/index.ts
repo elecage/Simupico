@@ -14,6 +14,7 @@ import { tftIli9341, tftSt7735 } from "./tft";
 import { max31855, max6675 } from "./thermocouple";
 import { TIER10 } from "./tier10";
 import { TIER11 } from "./tier11";
+import { TIER12 } from "./tier12";
 import type { PartDef } from "./types";
 
 export const PARTS: PartDef[] = [pico2w, breadboardFull, breadboardHalf, led5mm, rgbLed, resistor, tactSwitch, buzzerActive, buzzerPassive,
@@ -21,7 +22,7 @@ export const PARTS: PartDef[] = [pico2w, breadboardFull, breadboardHalf, led5mm,
   sevenSegment, sevenSegment4, lcdI2c, keypad, rotaryEncoder, thermistor, ultrasonic, ds18b20, stepper,
   mpu6050, max7219, irReceiver, relay, hc595, tm1637, joystick, pir, bmp280,
   battery, stepperNema17, a4988, l298n, escBldc, bldcHall, bldcSensorless, bridge3ph, rfidRc522,
-  tftSt7735, tftIli9341, max6675, max31855, ...TIER10, ...TIER11];
+  tftSt7735, tftIli9341, max6675, max31855, ...TIER10, ...TIER11, ...TIER12];
 
 export const PART_BY_KIND: Record<string, PartDef> = Object.fromEntries(PARTS.map((p) => [p.kind, p]));
 

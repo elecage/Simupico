@@ -78,6 +78,11 @@
 #define MICROPY_PY_MACHINE_FREQ_NUM_ARGS_MAX (2)
 #define MICROPY_PY_ONEWIRE (1)
 
+// Two threads, one per core, without a global interpreter lock: thread.c.
+#define MICROPY_PY_THREAD (1)
+#define MICROPY_PY_THREAD_GIL (0)
+#define MICROPY_THREAD_YIELD() mp_handle_pending(MP_HANDLE_PENDING_CALLBACKS_AND_EXCEPTIONS)
+
 #define MICROPY_VFS (1)
 // MICROPY_VFS_LFS2 and MICROPY_VFS_FAT come from the Makefile.
 #define MICROPY_FATFS_ENABLE_LFN (2)
@@ -86,7 +91,9 @@
 
 // The simulated clock, interrupts and board model advance at these points.
 #include "sim.h"
-#define MICROPY_VM_HOOK_OP ++sim_ops;
+// The other core may take its turn between any two bytecodes, so programs that
+// share data without a lock go wrong as they do on the board.
+#define MICROPY_VM_HOOK_OP { if (++sim_ops >= sim_turn_due) { sim_turn(); } }
 #define MICROPY_VM_HOOK_LOOP sim_poll();
 #define MICROPY_VM_HOOK_RETURN sim_poll();
 

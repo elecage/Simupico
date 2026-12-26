@@ -9,6 +9,7 @@ export class BoardHost {
     module: any;
     now: number;
     led: boolean;
+    reach(now: number): void;
     poke(): void;
     onLed(now: number, on: boolean): void;
     onUart(now: number, id: number, byte: number): void;

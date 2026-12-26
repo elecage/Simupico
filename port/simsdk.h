@@ -1,7 +1,7 @@
 // The virtual pico-sdk.
 //
-// MicroPython's own rp2 sources (Pin, PWM, ADC, I2C, SPI, UART, Timer, RTC, WDT)
-// are compiled unchanged against this header, so constants, error messages and
+// MicroPython's own rp2 sources (Pin, PWM, ADC, I2C, SPI, UART, Timer, RTC, WDT,
+// PIO, DMA) are compiled unchanged against this header, so constants, error messages and
 // repr()s are those of the real board. Only what lies below them is simulated:
 // each function here updates the pin state and tells the board model about it.
 //
@@ -60,11 +60,13 @@ static inline void hw_write_masked(volatile uint32_t *r, uint32_t v, uint32_t m)
 
 // Interrupts --------------------------------------------------------------
 typedef void (*irq_handler_t)(void);
-enum { IO_IRQ_BANK0, UART0_IRQ, UART1_IRQ, SIM_NUM_IRQS };
+enum { IO_IRQ_BANK0, UART0_IRQ, UART1_IRQ, PIO0_IRQ_0, PIO1_IRQ_0, PIO2_IRQ_0, DMA_IRQ_0, SIM_NUM_IRQS };
 #define PICO_SHARED_IRQ_HANDLER_DEFAULT_ORDER_PRIORITY 0x80
 void irq_add_shared_handler(uint num, irq_handler_t handler, uint8_t priority);
 void irq_set_exclusive_handler(uint num, irq_handler_t handler);
 void irq_remove_handler(uint num, irq_handler_t handler);
+irq_handler_t irq_get_exclusive_handler(uint num);
+#define irq_has_shared_handler(num) (false)
 void irq_set_enabled(uint num, bool enabled);
 #define save_and_disable_interrupts() sim_irq_disable()
 #define restore_interrupts(s) sim_irq_restore(s)
@@ -99,6 +101,10 @@ enum { GPIO_OVERRIDE_NORMAL, GPIO_OVERRIDE_INVERT, GPIO_OVERRIDE_LOW, GPIO_OVERR
 typedef struct { uint32_t intr[4]; } sim_iobank0_t;
 extern sim_iobank0_t sim_iobank0;
 #define iobank0_hw (&sim_iobank0)
+#define PADS_BANK0_GPIO0_ISO_BITS 0x100u
+typedef struct { uint32_t io[NUM_BANK0_GPIOS]; } sim_padsbank0_t;
+sim_padsbank0_t *sim_pads_bank0(void);
+#define pads_bank0_hw sim_pads_bank0()
 
 void gpio_set_function(uint pin, uint fn);
 uint gpio_get_function(uint pin);
@@ -223,29 +229,149 @@ static inline bool spi_is_busy(spi_inst_t *spi) {
     return false;
 }
 
-// DMA: machine.SPI asks for channels and falls back to the blocking path when
-// none is free, which is what the model implements.
-typedef struct { int unused; } dma_channel_config;
-#define DMA_SIZE_8 0
-#define DREQ_SPI0_TX 0
-#define DREQ_SPI1_TX 0
-#define DREQ_SPI0_RX 0
-#define DREQ_SPI1_RX 0
+// DMA (dma.c) ---------------------------------------------------------------
+#define NUM_DMA_CHANNELS 16
+#define DMA_CH0_CTRL_TRIG_EN_LSB 0
+#define DMA_CH0_CTRL_TRIG_HIGH_PRIORITY_LSB 1
+#define DMA_CH0_CTRL_TRIG_DATA_SIZE_LSB 2
+#define DMA_CH0_CTRL_TRIG_INCR_READ_LSB 4
+#define DMA_CH0_CTRL_TRIG_INCR_READ_REV_LSB 5
+#define DMA_CH0_CTRL_TRIG_INCR_WRITE_LSB 6
+#define DMA_CH0_CTRL_TRIG_INCR_WRITE_REV_LSB 7
+#define DMA_CH0_CTRL_TRIG_RING_SIZE_LSB 8
+#define DMA_CH0_CTRL_TRIG_RING_SEL_LSB 12
+#define DMA_CH0_CTRL_TRIG_CHAIN_TO_LSB 13
+#define DMA_CH0_CTRL_TRIG_TREQ_SEL_LSB 17
+#define DMA_CH0_CTRL_TRIG_IRQ_QUIET_LSB 23
+#define DMA_CH0_CTRL_TRIG_BSWAP_LSB 24
+#define DMA_CH0_CTRL_TRIG_SNIFF_EN_LSB 25
+#define DMA_CH0_CTRL_TRIG_BUSY_LSB 26
+#define DMA_CH0_CTRL_TRIG_WRITE_ERROR_LSB 29
+#define DMA_CH0_CTRL_TRIG_READ_ERROR_LSB 30
+#define DMA_CH0_CTRL_TRIG_AHB_ERROR_LSB 31
+#define DMA_CH0_CTRL_TRIG_TREQ_SEL_VALUE_PERMANENT 63
+#define DMA_TIMER0_X_LSB 16
+#define DMA_TIMER0_Y_LSB 0
+// In the order of the first registers of a channel.
+typedef struct { uint32_t read_addr, write_addr, transfer_count, ctrl_trig, al1_ctrl, others[11]; } dma_channel_hw_t;
+typedef struct {
+    dma_channel_hw_t ch[NUM_DMA_CHANNELS];
+    uint32_t intr, inte0, ints0, timer[4];
+} sim_dma_hw_t;
+extern sim_dma_hw_t sim_dma;
+#define dma_hw (&sim_dma)
+typedef struct { uint32_t ctrl; } dma_channel_config;
+int dma_claim_unused_channel(bool required);
+void dma_channel_unclaim(uint ch);
+dma_channel_hw_t *dma_channel_hw_addr(uint ch);
+void dma_channel_set_read_addr(uint ch, const volatile void *addr, bool go);
+void dma_channel_set_write_addr(uint ch, volatile void *addr, bool go);
+void dma_channel_set_trans_count(uint ch, uint32_t count, bool go);
+void dma_channel_set_config(uint ch, const dma_channel_config *config, bool go);
+void dma_channel_configure(uint ch, const dma_channel_config *config, volatile void *write, const volatile void *read, uint32_t count, bool go);
+void dma_channel_start(uint ch);
+void dma_channel_abort(uint ch);
+bool dma_channel_is_busy(uint ch);
+void dma_channel_set_irq0_enabled(uint ch, bool on);
+void dma_channel_acknowledge_irq0(uint ch);
+bool dma_timer_is_claimed(uint t);
+void dma_timer_claim(uint t);
+void dma_timer_unclaim(uint t);
+int dma_claim_unused_timer(bool required);
+void dma_timer_set_fraction(uint t, uint16_t x, uint16_t y);
+#define dma_get_timer_dreq(t) (59 + (t))
+
+// machine.SPI asks for two channels for long transfers and falls back to the
+// blocking path when none is free, which is what the model implements.
+#ifdef SIM_NO_FREE_DMA
 #define dma_claim_unused_channel(required) (-1)
-#define dma_channel_unclaim(c) ((void)(c))
-static inline dma_channel_config dma_channel_get_default_config(uint c) {
-    (void)c;
-    return (dma_channel_config) {0};
-}
+#define DMA_SIZE_8 0
+#define DREQ_SPI0_TX 24
+#define DREQ_SPI0_RX 25
+#define DREQ_SPI1_TX 26
+#define DREQ_SPI1_RX 27
+#define dma_channel_get_default_config(c) ((dma_channel_config) {0})
 #define channel_config_set_transfer_data_size(c, s) ((void)(c))
 #define channel_config_set_dreq(c, d) ((void)(c))
 #define channel_config_set_read_increment(c, d) ((void)(c))
 #define channel_config_set_write_increment(c, d) ((void)(c))
-#define dma_channel_configure(c, cfg, w, r, n, t) ((void)(c), (void)(cfg))
 #define dma_start_channel_mask(m) ((void)(m))
 #define dma_channel_wait_for_finish_blocking(c) ((void)(c))
-#define dma_channel_abort(c) ((void)(c))
-#define dma_channel_is_busy(c) (false)
+#endif
+
+// PIO (pio.c) ---------------------------------------------------------------
+#define PICO_PIO_USE_GPIO_BASE 0
+#define PIO_SM0_EXECCTRL_WRAP_BOTTOM_LSB 7
+#define PIO_SM0_EXECCTRL_WRAP_TOP_LSB 12
+#define PIO_SM0_EXECCTRL_SIDE_EN_LSB 30
+#define PIO_SM0_PINCTRL_SIDESET_COUNT_LSB 29
+#define PIO_SM0_SHIFTCTRL_IN_SHIFTDIR_LSB 18
+#define PIO_SM0_SHIFTCTRL_IN_SHIFTDIR_BITS (1u << 18)
+#define PIO_SM0_SHIFTCTRL_OUT_SHIFTDIR_LSB 19
+#define PIO_SM0_SHIFTCTRL_OUT_SHIFTDIR_BITS (1u << 19)
+#define PIO_SM0_SHIFTCTRL_PUSH_THRESH_LSB 20
+#define PIO_SM0_SHIFTCTRL_PUSH_THRESH_BITS (31u << 20)
+#define PIO_SM0_SHIFTCTRL_PULL_THRESH_LSB 25
+#define PIO_SM0_SHIFTCTRL_PULL_THRESH_BITS (31u << 25)
+// Laid out as the registers are, so that an offset means the same in both.
+typedef struct {
+    uint32_t ctrl, fstat, fdebug, flevel, txf[4], rxf[4], irq, irq_force, input_sync_bypass, dbg_padout, dbg_padoe, dbg_cfginfo;
+    uint32_t instr_mem[32];
+    struct { uint32_t clkdiv, execctrl, shiftctrl, addr, instr, pinctrl; } sm[4];
+    uint32_t rxf_putget[4][4], gpiobase, intr, inte0, intf0, ints0, inte1, intf1, ints1;
+} pio_hw_t;
+_Static_assert(offsetof(pio_hw_t, ints1) == 0x184, "PIO registers");
+typedef pio_hw_t *PIO;
+extern pio_hw_t sim_pio[NUM_PIOS];
+#define pio0 (&sim_pio[0])
+#define pio1 (&sim_pio[1])
+#define pio2 (&sim_pio[2])
+#define pio_get_index(p) ((uint)((p) - sim_pio))
+#define pio_get_gpio_base(p) (0)
+typedef struct pio_program { const uint16_t *instructions; uint8_t length; int8_t origin; } pio_program_t;
+int pio_add_program(PIO p, const struct pio_program *prog);
+bool pio_can_add_program(PIO p, const struct pio_program *prog);
+void pio_remove_program(PIO p, const struct pio_program *prog, uint offset);
+typedef struct { uint32_t clkdiv, execctrl, shiftctrl, pinctrl; } pio_sm_config;
+static inline pio_sm_config pio_get_default_sm_config(void) {
+    return (pio_sm_config) {1u << 16, 31u << PIO_SM0_EXECCTRL_WRAP_TOP_LSB, 3u << 18, 0};
+}
+static inline void sm_config_set_clkdiv_int_frac(pio_sm_config *c, uint16_t i, uint8_t f) {
+    c->clkdiv = (uint32_t)i << 16 | (uint32_t)f << 8;
+}
+static inline void sm_config_set_in_pins(pio_sm_config *c, uint base) {
+    c->pinctrl = (c->pinctrl & ~(31u << 15)) | base << 15;
+}
+static inline void sm_config_set_out_pins(pio_sm_config *c, uint base, uint count) {
+    c->pinctrl = (c->pinctrl & ~(63u << 20 | 31u)) | count << 20 | base;
+}
+static inline void sm_config_set_set_pins(pio_sm_config *c, uint base, uint count) {
+    c->pinctrl = (c->pinctrl & ~(7u << 26 | 31u << 5)) | count << 26 | base << 5;
+}
+static inline void sm_config_set_sideset_pins(pio_sm_config *c, uint base) {
+    c->pinctrl = (c->pinctrl & ~(31u << 10)) | base << 10;
+}
+static inline void sm_config_set_jmp_pin(pio_sm_config *c, uint pin) {
+    c->execctrl = (c->execctrl & ~(31u << 24)) | pin << 24;
+}
+#define pio_encode_jmp(addr) ((uint)(addr))
+#define pio_gpio_init(p, pin) gpio_set_function(pin, GPIO_FUNC_PIO0 + pio_get_index(p))
+bool pio_sm_is_claimed(PIO p, uint sm);
+void pio_sm_claim(PIO p, uint sm);
+void pio_sm_unclaim(PIO p, uint sm);
+void pio_sm_init(PIO p, uint sm, uint pc, const pio_sm_config *c);
+void pio_sm_set_config(PIO p, uint sm, const pio_sm_config *c);
+void pio_sm_set_enabled(PIO p, uint sm, bool on);
+void pio_sm_restart(PIO p, uint sm);
+void pio_sm_exec(PIO p, uint sm, uint instr);
+void pio_sm_set_pins_with_mask(PIO p, uint sm, uint32_t values, uint32_t mask);
+void pio_sm_set_pindirs_with_mask(PIO p, uint sm, uint32_t dirs, uint32_t mask);
+uint pio_sm_get_rx_fifo_level(PIO p, uint sm);
+uint pio_sm_get_tx_fifo_level(PIO p, uint sm);
+bool pio_sm_is_rx_fifo_empty(PIO p, uint sm);
+bool pio_sm_is_tx_fifo_full(PIO p, uint sm);
+uint32_t pio_sm_get(PIO p, uint sm);
+void pio_sm_put(PIO p, uint sm, uint32_t v);
 
 // UART --------------------------------------------------------------------
 #define UART_UARTDR_OE_BITS 0x800u
@@ -277,6 +403,13 @@ typedef struct {
     uint8_t tx_len;          // bytes still in the FIFO or on the wire
     uint64_t tx_free_at_ns;  // when the last queued byte leaves the wire
     uint64_t rx_last_ns;
+    // The line itself, bit by bit, for a PIO program that listens to it.
+    struct { uint64_t start; uint32_t bits; uint8_t n; } wave[33];
+    uint8_t wave_at, wave_n, wave_bit;
+    // A character that arrives as levels on the pin.
+    uint64_t line_start;     // of its start bit; 0: idle
+    uint8_t line_bit;
+    uint16_t line_data;
 } uart_inst_t;
 extern uart_inst_t sim_uart[2];
 #define uart0 (&sim_uart[0])

@@ -42,6 +42,7 @@ use crate::tier10::{
     HX711_VMIN, INA219_SHUNT, RIG_VMIN,
 };
 use crate::tier11::{tb6612_outputs, Bio, BioSignal, DcGear, Gps, Mlx90614, Sht31, DC_R};
+use crate::tier12::{parse_farads, Capacitor, SpeedGun, CAP_ESR};
 use crate::tier8::{Bmp280, Hc595, Pir, Tm1637, PIR_VMIN};
 use crate::tier9::{
     l298n_bridge, BipolarStepper, CoilDrive, Esc, EscState, HallBldc, PhaseBridge, PhaseDrive,
@@ -320,6 +321,21 @@ pub struct PartVisual {
     /// The robot on its table (M40).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub robot: Option<RobotView>,
+    /// A conveyor and what is on it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub belt: Option<BeltView>,
+}
+
+/// A conveyor: how far the belt has run (mm), the pusher's angle, the front
+/// end and length of each part (mm), and how many left at the end and were
+/// pushed off.
+#[derive(Debug, Clone, Default, PartialEq, serde::Serialize)]
+pub struct BeltView {
+    pub at: f64,
+    pub arm: f64,
+    pub items: Vec<(f64, f64)>,
+    pub passed: u32,
+    pub pushed: u32,
 }
 
 /// Where the robot is and what it senses (M40).
@@ -590,6 +606,8 @@ pub struct CircuitSim {
     dc_parts: Vec<DcPart>,
     tb_parts: Vec<TbPart>,
     bio_parts: Vec<BioPart>,
+    cap_parts: Vec<CapPart>,
+    gun_parts: Vec<GunPart>,
     /// Clock of the I2C controller in use (0: not known).
     i2c_hz: f64,
     /// What each 3-phase bridge does with its outputs, and its supply.
@@ -859,6 +877,8 @@ struct DcPart {
     vcc: usize,
     gnd: usize,
     input: usize,
+    /// A conveyor's pusher: the servo's supply and signal.
+    servo: Option<[usize; 2]>,
 }
 
 /// A TB6612FNG module: per channel IN1, IN2, PWM.
@@ -874,6 +894,23 @@ struct TbPart {
     legs: usize,
 }
 
+/// A capacitor: winding input `input` is its voltage.
+#[derive(Debug, Clone)]
+struct CapPart {
+    id: String,
+    input: usize,
+}
+
+/// A radar with light gates: supply, enable (Low), the I and Q outputs.
+#[derive(Debug, Clone)]
+struct GunPart {
+    id: String,
+    vcc: usize,
+    gnd: usize,
+    en: usize,
+    inputs: [usize; 2],
+}
+
 /// A biosignal module: its output is winding input `input`.
 #[derive(Debug, Clone)]
 struct BioPart {
@@ -884,6 +921,10 @@ struct BioPart {
     shutdown: Option<usize>,
     input: usize,
 }
+
+/// The radar's 3.3 V version, and the hobby servo of the conveyor.
+const RADAR_VMIN: f64 = 3.0;
+const SERVO_VMIN: f64 = 4.0;
 
 /// TB6612FNG: on resistance of a switch, lowest VM and VCC.
 const TB6612_R_ON: f64 = 0.25;
@@ -1071,6 +1112,8 @@ impl CircuitSim {
             dc_parts: Vec::new(),
             tb_parts: Vec::new(),
             bio_parts: Vec::new(),
+            cap_parts: Vec::new(),
+            gun_parts: Vec::new(),
             i2c_hz: 0.0,
             phase_out: HashMap::new(),
             windings: Vec::new(),
@@ -1163,6 +1206,8 @@ impl CircuitSim {
                 Device::Gps(g) => **g = g.fresh(wall_clock),
                 Device::Dc(m) => m.rebase(),
                 Device::Bio(b) => b.rebase(),
+                Device::Cap(c) => c.rebase(),
+                Device::Gun(g) => g.rebase(),
             }
         }
         self.can.reset_time();
@@ -1254,6 +1299,22 @@ impl CircuitSim {
                 m.moves(now, motion);
             }
             return;
+        }
+        match self.devices.get_mut(id) {
+            Some(Device::Gun(g)) if pressed => return g.launch(now),
+            Some(Device::Dc(m)) if pressed => {
+                m.advance(now);
+                if let Some(b) = &mut m.belt {
+                    // A good part is 25–35 mm long.
+                    b.lay(match key {
+                        "short" => 18.0,
+                        "long" => 45.0,
+                        _ => 30.0,
+                    });
+                }
+                return;
+            }
+            _ => {}
         }
         let Some(Device::Ir(r)) = self.devices.get_mut(id) else {
             return;
@@ -1423,6 +1484,8 @@ impl CircuitSim {
         let mut dc_parts: Vec<DcPart> = Vec::new();
         let mut tb_parts: Vec<TbPart> = Vec::new();
         let mut bio_parts: Vec<BioPart> = Vec::new();
+        let mut cap_parts: Vec<CapPart> = Vec::new();
+        let mut gun_parts: Vec<GunPart> = Vec::new();
         // M28: windings and driver output switches, numbered as they come.
         let mut windings: Vec<WindingInfo> = Vec::new();
         let mut n_legs = 0usize;
@@ -2209,9 +2272,12 @@ impl CircuitSim {
                     // propeller; the signal cable's GND is the battery's −.
                     add_visual(&p.id, VisualKind::Motion, 0);
                     let pin = |n: &str| PinRef::new(&p.id, n);
+                    let sig = node(pin("SIG"), &mut map);
+                    // It answers bidirectional DShot on the same wire.
+                    dev_outputs.push((p.id.clone(), sig, 0));
                     esc_parts.push(EscPart {
                         id: p.id.clone(),
-                        sig: node(pin("SIG"), &mut map),
+                        sig,
                         gnd: node(pin("GND"), &mut map),
                         bat: node(pin("BAT+"), &mut map),
                     });
@@ -2326,8 +2392,9 @@ impl CircuitSim {
                         g.set_sky(now_s, !p.props.get("indoor").is_some_and(truthy));
                     }
                 }
-                "motor-n20" => {
-                    // Geared motor with two hall sensors on its shaft.
+                "motor-n20" | "conveyor" => {
+                    // Geared motor with two hall sensors on its shaft; or a
+                    // small conveyor that it drives.
                     let vis = add_visual(&p.id, VisualKind::Sensor, 1);
                     let pin = |n: &str| PinRef::new(&p.id, n);
                     let (vcc, gnd) = (node(pin("VCC"), &mut map), node(pin("GND"), &mut map));
@@ -2354,11 +2421,24 @@ impl CircuitSim {
                         r: DC_R,
                         input,
                     });
+                    let mut servo = None;
+                    if p.kind == "conveyor" {
+                        for (i, name) in ["S1", "S2", "S3"].into_iter().enumerate() {
+                            dev_outputs.push((p.id.clone(), node(pin(name), &mut map), 2 + i));
+                        }
+                        elements.push(Element::Resistor {
+                            a: node(pin("GND2"), &mut map),
+                            b: gnd,
+                            r: 0.01,
+                        });
+                        servo = Some([node(pin("V+"), &mut map), node(pin("SIG"), &mut map)]);
+                    }
                     dc_parts.push(DcPart {
                         id: p.id.clone(),
                         vcc,
                         gnd,
                         input,
+                        servo,
                     });
                     let d = self
                         .devices
@@ -2367,6 +2447,111 @@ impl CircuitSim {
                     if let Device::Dc(m) = d {
                         m.advance(now_s);
                         m.load = prop_f64(p, "load", 0.0) / 100.0;
+                        if p.kind == "conveyor" && m.belt.is_none() {
+                            m.belt = Some(Default::default());
+                        }
+                    }
+                }
+                "capacitor" => {
+                    let a = node(PinRef::new(&p.id, "1"), &mut map);
+                    let b = node(PinRef::new(&p.id, "2"), &mut map);
+                    let value = prop_str(p, "farads", "100n");
+                    let Some(farads) = parse_farads(&value) else {
+                        bad_values.push(format!(
+                            "{}: unknown capacitance {value} (e.g. 22p, 100n, 4.7u)",
+                            p.id
+                        ));
+                        continue;
+                    };
+                    // Beside another one they are one of the sum.
+                    let twin = cap_parts.iter().find(|q| {
+                        let w = &windings[q.input];
+                        (w.a, w.b) == (a, b) || (w.a, w.b) == (b, a)
+                    });
+                    if let Some(q) = twin {
+                        self.devices.remove(&p.id);
+                        if let Some(Device::Cap(c)) = self.devices.get_mut(&q.id) {
+                            c.farads += farads;
+                        }
+                        continue;
+                    }
+                    let input = windings.len();
+                    windings.push(WindingInfo { a, b, r: CAP_ESR });
+                    elements.push(Element::Winding {
+                        a,
+                        b,
+                        r: CAP_ESR,
+                        input,
+                    });
+                    cap_parts.push(CapPart {
+                        id: p.id.clone(),
+                        input,
+                    });
+                    let d = self
+                        .devices
+                        .entry(p.id.clone())
+                        .or_insert_with(|| Device::Cap(Capacitor::new(now_s, farads)));
+                    if let Device::Cap(c) = d {
+                        c.advance(now_s);
+                        c.farads = farads;
+                    }
+                }
+                "speed-gun" => {
+                    // Doppler radar (I and Q are sources the ADC reads
+                    // between solves) and two gates of eight light beams.
+                    let vis = add_visual(&p.id, VisualKind::Sensor, 1);
+                    let pin = |n: &str| PinRef::new(&p.id, n);
+                    let (vcc, gnd) = (node(pin("VCC"), &mut map), node(pin("GND"), &mut map));
+                    let en = node(pin("EN"), &mut map);
+                    elements.push(Element::Sense {
+                        a: vcc,
+                        b: gnd,
+                        threshold: RADAR_VMIN,
+                        visual: vis,
+                        channel: 0,
+                    });
+                    elements.push(Element::Resistor {
+                        a: vcc,
+                        b: en,
+                        r: 100_000.0,
+                    });
+                    for k in 0..16 {
+                        let name = format!("{}{}", ["A", "B"][k / 8], k % 8);
+                        dev_outputs.push((p.id.clone(), node(pin(&name), &mut map), k));
+                    }
+                    let inputs = ["I", "Q"].map(|name| {
+                        let out = node(pin(name), &mut map);
+                        let input = windings.len();
+                        windings.push(WindingInfo {
+                            a: out,
+                            b: gnd,
+                            r: 100.0,
+                        });
+                        elements.push(Element::Winding {
+                            a: out,
+                            b: gnd,
+                            r: 100.0,
+                            input,
+                        });
+                        input
+                    });
+                    gun_parts.push(GunPart {
+                        id: p.id.clone(),
+                        vcc,
+                        gnd,
+                        en,
+                        inputs,
+                    });
+                    let seed = crate::tier11::seed_of(&p.id);
+                    let d = self
+                        .devices
+                        .entry(p.id.clone())
+                        .or_insert_with(|| Device::Gun(Box::new(SpeedGun::new(now_s, seed))));
+                    if let Device::Gun(g) = d {
+                        g.advance(now_s);
+                        g.hand = prop_f64(p, "hand", 0.0).clamp(-10.0, 10.0);
+                        g.ball = prop_f64(p, "ball", 50.0).clamp(3.0, 80.0);
+                        g.angle = prop_f64(p, "angle", 0.0).clamp(-3.0, 15.0).to_radians();
                     }
                 }
                 "tb6612fng" => {
@@ -3521,6 +3706,8 @@ impl CircuitSim {
             .chain(tc_parts.iter().map(|b: &TcPart| b.id.as_str()))
             .chain(dc_parts.iter().map(|b| b.id.as_str()))
             .chain(bio_parts.iter().map(|b| b.id.as_str()))
+            .chain(cap_parts.iter().map(|b| b.id.as_str()))
+            .chain(gun_parts.iter().map(|b| b.id.as_str()))
             .chain(encoders)
             .collect();
         self.devices.retain(|id, _| ids.contains(id.as_str()));
@@ -3577,6 +3764,8 @@ impl CircuitSim {
         self.dc_parts = dc_parts;
         self.tb_parts = tb_parts;
         self.bio_parts = bio_parts;
+        self.cap_parts = cap_parts;
+        self.gun_parts = gun_parts;
         // The switches start off; the windings on their back-EMF.
         self.legs = vec![Drive::Float; n_legs];
         self.winding_cs = vec![false; windings.len()];
@@ -4055,10 +4244,16 @@ impl CircuitSim {
         self.advance_can(now_s);
         let mut key = Vec::new();
         for (id, _, idx) in &self.dev_outputs {
-            let out = self.devices.get_mut(id).and_then(|d| {
-                d.advance(now_s);
-                d.drive(*idx)
-            });
+            let out = match self.devices.get_mut(id) {
+                Some(d) => {
+                    d.advance(now_s);
+                    d.drive(*idx)
+                }
+                None => self.escs.get_mut(id).and_then(|(e, _)| {
+                    e.advance(now_s);
+                    e.drive()
+                }),
+            };
             key.push(match out {
                 Some(false) => Drive::Low,
                 Some(true) => Drive::High,
@@ -4253,6 +4448,7 @@ impl CircuitSim {
             return;
         };
         if !self.windings.is_empty() {
+            let nw = self.windings.len();
             for part in &self.stepper_parts {
                 if let Some(m) = self.steppers.get_mut(&part.id) {
                     // (A chopper's current ramps between updates.)
@@ -4290,6 +4486,32 @@ impl CircuitSim {
                 if let Some(Device::Bio(b)) = self.devices.get_mut(&part.id) {
                     b.advance(now_s);
                     self.x[part.input] = b.volts(vs);
+                }
+            }
+            for part in &self.gun_parts {
+                let vs = sol.v[part.vcc] - sol.v[part.gnd];
+                if let Some(Device::Gun(g)) = self.devices.get_mut(&part.id) {
+                    g.advance(now_s);
+                    let v = g.volts(if vs.is_finite() { vs } else { 0.0 });
+                    for (&j, v) in part.inputs.iter().zip(v) {
+                        self.x[j] = v;
+                    }
+                }
+            }
+            for part in &self.cap_parts {
+                if let Some(Device::Cap(c)) = self.devices.get_mut(&part.id) {
+                    if self.duties_last.is_empty() {
+                        // The other sources have moved on as well.
+                        let j = part.input;
+                        let others: f64 = (0..nw)
+                            .filter(|&k| k != j)
+                            .map(|k| sol.coef_b[j * nw + k] * self.x[k])
+                            .sum();
+                        c.follow(now_s, sol.coef_a[j] + others, sol.coef_b[j * nw + j]);
+                    } else {
+                        c.advance(now_s);
+                    }
+                    self.x[part.input] = c.volts;
                 }
             }
             self.x_time = time;
@@ -4595,6 +4817,17 @@ impl CircuitSim {
             if let Some(Device::Dc(m)) = self.devices.get_mut(&part.id) {
                 let j = part.input;
                 m.set_network(now, a[j], b[j * nw + j]);
+            }
+        }
+        for part in &self.cap_parts {
+            if let Some(Device::Cap(c)) = self.devices.get_mut(&part.id) {
+                let j = part.input;
+                // What the other sources send through it, as they are now.
+                let others: f64 = (0..nw)
+                    .filter(|&k| k != j)
+                    .map(|k| b[j * nw + k] * self.x.get(k).copied().unwrap_or(0.0))
+                    .sum();
+                c.set_network(now, a[j] + others, b[j * nw + j]);
             }
         }
         self.net_last = (a, b);
@@ -4963,6 +5196,17 @@ impl CircuitSim {
         for part in &self.dc_parts {
             if let Some(Device::Dc(m)) = self.devices.get_mut(&part.id) {
                 m.powered = v(part.vcc) - v(part.gnd) >= HALL_VMIN;
+                if let (Some(b), Some([supply, sig])) = (&mut m.belt, part.servo) {
+                    b.sensors = m.powered;
+                    b.servo_on = v(supply) - v(part.gnd) >= SERVO_VMIN;
+                    b.servo_signal(now, v(sig) - v(part.gnd) > 1.5);
+                }
+            }
+        }
+        for part in &self.gun_parts {
+            if let Some(Device::Gun(g)) = self.devices.get_mut(&part.id) {
+                g.powered =
+                    v(part.vcc) - v(part.gnd) >= RADAR_VMIN && v(part.en) - v(part.gnd) < 1.0;
             }
         }
         for part in &self.bio_parts {
@@ -5521,6 +5765,13 @@ impl CircuitSim {
                             );
                             let (rpm, angle) = m.wheel();
                             (v.rpm, v.angle) = (Some(rpm), Some(angle));
+                            v.belt = m.belt.as_ref().map(|b| BeltView {
+                                at: (m.turns() * 20.0 * std::f64::consts::PI).rem_euclid(1000.0),
+                                arm: b.arm,
+                                items: b.items.clone(),
+                                passed: b.passed,
+                                pushed: b.pushed,
+                            });
                         }
                         Some(Device::Gps(g)) => {
                             let t =
@@ -5532,6 +5783,10 @@ impl CircuitSim {
                         }
                         Some(Device::Bio(b)) => {
                             v.on = Some(b.beating() as u8 as f64);
+                        }
+                        Some(Device::Gun(g)) => {
+                            v.on = Some(g.flying() as u8 as f64);
+                            v.value = Some(g.balls as f64);
                         }
                         Some(Device::Mlx(m)) => {
                             v.value = Some((m.seen() * 10.0).round() / 10.0);
@@ -5864,6 +6119,13 @@ impl CircuitSim {
             )
             .filter_map(|id| self.devices.get(id).and_then(|d| d.next_change()))
             .chain(self.phase_state.values().filter_map(|b| b.next_change()))
+            .chain(self.escs.values().filter_map(|(e, _)| e.next_change()))
+            .chain(self.cap_parts.iter().filter_map(|p| {
+                let Some(Device::Cap(c)) = self.devices.get(&p.id) else {
+                    return None;
+                };
+                c.next_change(VDD / 2.0)
+            }))
             .chain(self.can_next())
             .map(|t| c + ((t - s) * hz).ceil().max(0.0) as Cycles)
             // A probed net that a turning motor's back-EMF moves.
@@ -10270,6 +10532,108 @@ mod tests {
         assert!(max > 2.3 && max < 3.0, "{max}");
         assert!((mean - 1.7).abs() < 0.12, "{mean}");
         assert!(s.voltage(&PinRef::new("e", "LO+")).unwrap() < 0.5);
+    }
+
+    #[test]
+    fn an_rc_filter_charges_between_solves_and_moves_an_input() {
+        let mut s = sim(
+            vec![
+                part("r", "resistor", &[("ohms", "1k")]),
+                part("c", "capacitor", &[("farads", "100n")]),
+            ],
+            vec![
+                wire(("mcu", "GP15"), ("r", "1")),
+                wire(("r", "2"), ("mcu", "GP26")),
+                wire(("mcu", "GP26"), ("c", "1")),
+                wire(("c", "2"), ("mcu", "GND")),
+                wire(("mcu", "GP26"), ("mcu", "GP16")),
+            ],
+        );
+        s.set_clock(0, 0.0, 1e9);
+        let low = at_levels(&s, &[(15, false)]);
+        s.update(0, &low);
+        let high = at_levels(&s, &[(15, true)]);
+        s.update(1000, &high);
+        // The pin drivers add a little to the 1 kΩ.
+        let half = s.next_event().unwrap() - 1000;
+        assert!((69_000..76_000).contains(&half), "{half}");
+        s.refresh(1000 + 100_000);
+        let v = s.mcu_voltage(1, 10).unwrap();
+        assert!((v - 2.05).abs() < 0.06, "{v}");
+        let i = s.mcu_pins().iter().position(|p| *p == (1, 0)).unwrap();
+        s.update(1000 + half + 10, &high);
+        assert_eq!(s.inputs_now[i], Some(true));
+    }
+
+    #[test]
+    fn a_ball_pulls_the_gates_beams_low() {
+        let mut s = sim(
+            vec![part("g", "speed-gun", &[("angle", "0"), ("ball", "50")])],
+            vec![
+                wire(("mcu", "3V3"), ("g", "VCC")),
+                wire(("mcu", "GND"), ("g", "GND")),
+                wire(("mcu", "GND"), ("g", "EN")),
+                wire(("mcu", "GP2"), ("g", "A1")),
+                wire(("mcu", "GP10"), ("g", "B1")),
+            ],
+        );
+        s.set_clock(0, 0.0, 1e9);
+        let d = drives(&s, |_| Drive::PullUp);
+        s.update(0, &d);
+        assert!(s.set_pressed("g:ball", true, 1000));
+        let at = |pin| s.mcu_pins().iter().position(|p| *p == (0, pin)).unwrap();
+        let (a, b) = (at(2), at(10));
+        let (mut t, mut seen) = (1000, Vec::new());
+        while let Some(e) = s.next_event().filter(|&e| e < 100_000_000) {
+            t = e.max(t + 1);
+            s.update(t, &d);
+            for i in [a, b] {
+                if s.inputs_now[i] == Some(false) && !seen.iter().any(|&(j, _)| j == i) {
+                    seen.push((i, t));
+                }
+            }
+        }
+        // 0.3 m at 50 m/s.
+        assert_eq!((seen[0].0, seen[1].0), (a, b));
+        assert!((seen[1].1 - seen[0].1).abs_diff(6_000_000) < 10, "{seen:?}");
+    }
+
+    #[test]
+    fn a_conveyor_measures_a_part_laid_on_it() {
+        let mut s = sim(
+            vec![
+                part("c", "conveyor", &[]),
+                part("b", "battery", &[("voltage", "3")]),
+            ],
+            vec![
+                wire(("b", "+"), ("c", "M1")),
+                wire(("b", "-"), ("c", "M2")),
+                wire(("b", "-"), ("c", "GND")),
+                wire(("mcu", "GND"), ("c", "GND")),
+                wire(("mcu", "3V3"), ("c", "VCC")),
+                wire(("mcu", "GP2"), ("c", "S1")),
+            ],
+        );
+        s.set_clock(0, 0.0, 1e9);
+        let d = drives(&s, |_| Drive::PullUp);
+        s.update(0, &d);
+        assert!(s.set_pressed("c:good", true, 1000));
+        let i = s.mcu_pins().iter().position(|p| *p == (0, 2)).unwrap();
+        let (mut t, mut dark) = (1000, Vec::new());
+        let mut level = Some(true);
+        while t < 3_000_000_000 && dark.len() < 2 {
+            t = s.next_event().unwrap().max(t + 1);
+            s.update(t, &d);
+            if s.inputs_now[i] != level {
+                level = s.inputs_now[i];
+                let v = s.end_frame(t, 0.1);
+                dark.push(visual(&v, "c").belt.clone().unwrap().items[0].0);
+            }
+        }
+        assert!(
+            (dark[0] - 50.0).abs() < 0.1 && (dark[1] - 80.0).abs() < 0.1,
+            "{dark:?}"
+        );
     }
 
     #[test]

@@ -15,7 +15,7 @@ export interface Program {
   /** Other files: path below `examples/`, path on the board. */
   data: [string, string][];
   /** What the simulator does not have yet. */
-  needs?: "ai" | "pio" | "thread" | "viper";
+  needs?: "ai" | "viper";
 }
 
 export interface Chapter {
@@ -53,6 +53,7 @@ const OWN_CIRCUIT: Record<string, string> = {
   "ch19_accel_compare.py": "driver",
   "ch19_homing.py": "homing",
   "ch19_microstep.py": "driver",
+  "ch45_trigger.py": "scope_slow",
 };
 
 /** The circuit a program is opened with. */

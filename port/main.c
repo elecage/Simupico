@@ -20,6 +20,8 @@
 #include "shared/runtime/pyexec.h"
 #include "shared/timeutils/timeutils.h"
 #include "modmachine.h"
+#include "modrp2.h"
+#include "py/mpthread.h"
 #include "simhost.h"
 #include "wifi.h"
 
@@ -127,12 +129,14 @@ void mp_hal_get_random(size_t n, uint8_t *buf) {
 
 // The build runs Binaryen's spill-pointers pass, so every pointer that lives
 // across a call is on the C stack in linear memory, where it can be scanned.
-static void *stack_top;
+void *sim_stack_top;
+void *sim_core_stack_top(void);
 
 void gc_collect(void) {
     void *here = __builtin_frame_address(0);
     gc_collect_start();
-    gc_collect_root((void **)here, ((uintptr_t)stack_top - (uintptr_t)here) / sizeof(void *));
+    gc_collect_root((void **)here, ((uintptr_t)sim_core_stack_top() - (uintptr_t)here) / sizeof(void *));
+    mp_thread_gc_others();
     gc_collect_end();
 }
 
@@ -184,7 +188,7 @@ static void write_boot_files(void) {
 // then gives way to the prompt, as when an editor runs a file on the board.
 void EMSCRIPTEN_KEEPALIVE sim_main(int cause, uint32_t seed, const char *program) {
     int here;
-    stack_top = (void *)(((uintptr_t)&here + 63) & ~15);
+    sim_stack_top = (void *)(((uintptr_t)&here + 63) & ~15);
     sim_reset_cause = cause;
     random_state = seed ? seed : 1;
     sim_reset_hw();
@@ -195,12 +199,15 @@ void EMSCRIPTEN_KEEPALIVE sim_main(int cause, uint32_t seed, const char *program
     sim_wifi_init();
 
     for (;;) {
+        mp_thread_init();
         mp_cstack_init_with_sp_here(STACK_LIMIT);
         gc_init(heap, heap + sizeof(heap));
         mp_init();
         mp_obj_list_append(mp_sys_path, MP_OBJ_NEW_QSTR(MP_QSTR__slash_lib));
         readline_init0();
         machine_pin_init();
+        rp2_pio_init();
+        rp2_dma_init();
         mod_network_init();
 
         // Formatting the simulated flash and copying the project in is not part
@@ -235,9 +242,12 @@ void EMSCRIPTEN_KEEPALIVE sim_main(int cause, uint32_t seed, const char *program
         mp_printf(MP_PYTHON_PRINTER, "MPY: soft reboot\n");
         mp_bluetooth_deinit();
         mod_network_deinit();
+        rp2_dma_deinit();
+        rp2_pio_deinit();
         machine_pwm_deinit_all();
         machine_pin_deinit();
         machine_uart_deinit_all();
+        mp_thread_deinit();
         gc_sweep_all();
         mp_deinit();
         // A soft reset leaves the pins as they are, as on the board.

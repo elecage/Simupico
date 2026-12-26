@@ -154,6 +154,7 @@ class PageHost extends BoardHost {
       ahead = 0;
     }
     if (ahead < 2 && t - this.#lastTurn < SLICE_MS && !paused) return this.#until(sim, ahead);
+    this.reach(now);
     return this.#rest(ahead);
   }
 

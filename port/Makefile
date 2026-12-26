@@ -25,7 +25,7 @@ INC += -I. -I$(TOP) -I$(BUILD) -I$(BUILD)/sdk -I$(RP2) -I$(RP2)/lwip_inc
 CFLAGS += -std=gnu11 -Wall -Wno-unused-function $(INC) $(LJ) $(OPT)
 CFLAGS += -DNDEBUG
 
-SRC_C = main.c sim.c board.c wifi.c ble.c \
+SRC_C = main.c sim.c pio.c dma.c thread.c board.c wifi.c ble.c \
 	shared/netutils/dhcpserver.c \
 	shared/readline/readline.c \
 	shared/runtime/interrupt_char.c \
@@ -40,6 +40,8 @@ SRC_C = main.c sim.c board.c wifi.c ble.c \
 	ports/rp2/machine_rtc.c \
 	ports/rp2/machine_spi.c \
 	ports/rp2/machine_timer.c \
+	ports/rp2/rp2_dma.c \
+	ports/rp2/rp2_pio.c \
 	ports/rp2/fatfs_port.c
 SRC_QSTR += $(SRC_C) $(BUILD)/pins_board.c
 
@@ -75,6 +77,8 @@ $(BUILD)/pins_board.o: $(BUILD)/pins_board.c $(HEADER_BUILD)/qstrdefs.generated.
 
 # It tells of new clients on a serial port that a Pico does not have.
 $(BUILD)/shared/netutils/dhcpserver.o: CFLAGS += -Dprintf=sim_no_printf
+
+$(BUILD)/ports/rp2/machine_spi.o: CFLAGS += -DSIM_NO_FREE_DMA
 
 QSTR_GLOBAL_REQUIREMENTS += $(HEADER_BUILD)/pins.h $(BUILD)/sdk/.done
 $(OBJ): | $(HEADER_BUILD)/pins.h $(BUILD)/sdk/.done

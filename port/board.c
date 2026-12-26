@@ -10,6 +10,7 @@
 #include "extmod/vfs.h"
 #include "machine_pin.h"
 #include "modrp2.h"
+#include "sim_hw.h"
 #include "simhost.h"
 
 /* The LED behind the wireless chip ------------------------------------------ */
@@ -76,7 +77,9 @@ mp_uint_t machine_time_pulse_us(mp_hal_pin_obj_t pin, int level, mp_uint_t timeo
         if (dt >= timeout_us) {
             return -left;
         }
+        sim_wake_pins = 1u << pin;
         sim_wait_until_ns(sim_time_ns() + (uint64_t)(timeout_us - dt) * 1000 + 999);
+        sim_wake_pins = 0;
     }
 }
 
@@ -90,6 +93,7 @@ MP_DEFINE_CONST_FUN_OBJ_VAR_BETWEEN(machine_time_pulse_us_obj, 2, 3, time_pulse_
 
 void machine_bitstream_high_low(mp_hal_pin_obj_t pin, uint32_t *timing_ns, const uint8_t *buf, size_t len) {
     mp_hal_pin_output(pin);
+    sim_sync();
     js_bitstream((double)sim_time_ns(), pin, timing_ns, buf, len);
     uint64_t ns = 0;
     for (size_t i = 0; i < len * 8; ++i) {
@@ -256,18 +260,23 @@ MP_DEFINE_CONST_OBJ_TYPE(
 
 /* The _rp2 module ------------------------------------------------------------ */
 
-// PIO, StateMachine and DMA are not modelled yet; `import rp2` works and using
-// them raises AttributeError.
 static mp_obj_t rp2_bootsel_button(void) {
     sim_spend_ns(9000);
     return MP_OBJ_NEW_SMALL_INT(sim_pins.in >> 31 & 1);
 }
 MP_DEFINE_CONST_FUN_OBJ_0(rp2_bootsel_button_obj, rp2_bootsel_button);
 
+MP_DECLARE_CONST_FUN_OBJ_VAR_BETWEEN(mod_network_country_obj);
+
 static const mp_rom_map_elem_t rp2_module_globals_table[] = {
     { MP_ROM_QSTR(MP_QSTR___name__), MP_ROM_QSTR(MP_QSTR_rp2) },
     { MP_ROM_QSTR(MP_QSTR_Flash), MP_ROM_PTR(&rp2_flash_type) },
+    { MP_ROM_QSTR(MP_QSTR_PIO), MP_ROM_PTR(&rp2_pio_type) },
+    { MP_ROM_QSTR(MP_QSTR_StateMachine), MP_ROM_PTR(&rp2_state_machine_type) },
+    { MP_ROM_QSTR(MP_QSTR_DMA), MP_ROM_PTR(&rp2_dma_type) },
+    { MP_ROM_QSTR(MP_QSTR_DMATimer), MP_ROM_PTR(&rp2_dma_timer_type) },
     { MP_ROM_QSTR(MP_QSTR_bootsel_button), MP_ROM_PTR(&rp2_bootsel_button_obj) },
+    { MP_ROM_QSTR(MP_QSTR_country), MP_ROM_PTR(&mod_network_country_obj) },
 };
 static MP_DEFINE_CONST_DICT(rp2_module_globals, rp2_module_globals_table);
 
@@ -276,4 +285,4 @@ const mp_obj_module_t mp_module_rp2 = {
     .globals = (mp_obj_dict_t *)&rp2_module_globals,
 };
 
-MP_REGISTER_MODULE(MP_QSTR_rp2, mp_module_rp2);
+MP_REGISTER_MODULE(MP_QSTR__rp2, mp_module_rp2);

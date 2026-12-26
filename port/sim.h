@@ -11,6 +11,9 @@
 extern uint32_t sim_ops;
 // Bytecodes left before something is due; see sim_poll().
 extern uint32_t sim_ops_due;
+// When the other core has to go on; never while there is only one.
+extern uint32_t sim_turn_due;
+void sim_turn(void);
 
 // Called from the VM at every loop iteration and return.
 static inline void sim_poll(void) {
@@ -26,6 +29,7 @@ uint64_t sim_time_us(void);
 void sim_spend_ns(uint64_t ns);
 // Sleep until something happens or the time is reached.
 void sim_wait_until_ns(uint64_t t);
+extern uint32_t sim_wake_pins;
 
 uint32_t sim_irq_disable(void);
 void sim_irq_restore(uint32_t state);
@@ -37,6 +41,9 @@ bool sim_stop_requested(void);
 // machine.mem8/16/32 and the registers behind them.
 uint32_t sim_mem_read(uint32_t addr, unsigned size);
 void sim_mem_write(uint32_t addr, unsigned size, uint32_t value);
+// The same from a DMA transfer, at the moment the hardware is at.
+uint32_t sim_bus_read(uint32_t addr, unsigned size);
+void sim_bus_write(uint32_t addr, unsigned size, uint32_t value);
 
 // Pin state shared with the board model, read and written directly in memory.
 typedef struct {

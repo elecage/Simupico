@@ -53,7 +53,7 @@ for (const name of Object.keys(CIRCUITS)) {
       }
     }
     for (const joined of Object.keys(table(name)).filter((s) => !s.startsWith("(") && s.includes("+"))) {
-      assert.ok(["GP0+GP5", "GP1+GP4", "GP11+GP12", "GP2+GP5", "GP3+GP4", "GP16+GP26"].includes(joined), `${joined} are connected`);
+      assert.ok(["GP0+GP5", "GP1+GP4", "GP11+GP12", "GP2+GP5", "GP3+GP4", "GP16+GP26", "GP0+GP2", "GP15+GP3", "GP11+GP4", "GP10+GP5"].includes(joined), `${joined} are connected`);
     }
   });
 }
@@ -108,5 +108,14 @@ has("node", { GP17: ["sw17.2a", "sw17.2b"], GP20: ["aht20.SDA"], GP21: ["aht20.S
 has("hall", {
   GP10: ["driver.IN1"], GP11: ["driver.IN2"], GP12: ["driver.IN3"], GP13: ["driver.EN"], GP14: ["driver.nFT"],
   GP18: ["motor.HA", "rHA.1"], GP19: ["motor.HB", "rHB.1"], GP20: ["motor.HC", "rHC.1"], GP26: ["pot26.W"],
+});
+has("scope", { "GP0+GP2": [], "GP15+GP3": ["r1.2"], GP26: ["c1.2", "r1.1"], "GP11+GP4": [], "GP10+GP5": [], GND: ["c1.1"] });
+has("radar", {
+  GP26: ["cI.2", "rI.1"], GP27: ["cQ.2", "rQ.1"], "(gun.I,rI.2)": ["gun.I", "rI.2"], "(gun.Q,rQ.2)": ["gun.Q", "rQ.2"],
+  GP2: ["gun.A0"], GP9: ["gun.A7"], GP10: ["gun.B0"], GP17: ["gun.B7"], "3V3": ["gun.VCC"], GND: ["cI.1", "cQ.1", "gun.EN", "gun.GND"],
+});
+has("line", {
+  GP2: ["motor.S1"], GP3: ["motor.S2"], GP4: ["motor.S3"], GP15: ["motor.SIG"], GP16: ["sw16.2a", "sw16.2b"], GP18: ["motor.A"], GP19: ["motor.B"],
+  "(dc.+,driver.VM,motor.V+)": ["dc.+", "driver.VM", "motor.V+"],
 });
 has("esc", { GP16: ["esc.SIG"], GP26: ["pot26.W"], "(dc.+,esc.BAT+)": ["dc.+", "esc.BAT+"] });

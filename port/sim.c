@@ -5,6 +5,8 @@
 #include "py/mphal.h"
 #include "simsdk.h"
 #include "simhost.h"
+#include "sim_hw.h"
+#include "cores.h"
 #include "wifi.h"
 
 // Rough cost of one bytecode on a 150 MHz Cortex-M33 running from cached flash.
@@ -12,6 +14,13 @@
 // cycle count. Calibrate against a real board with tests/calibrate.py.
 #define NS_PER_OP_AT_150MHZ 110
 #define NEVER UINT64_MAX
+// While the PIO, the DMA or a line is busy, look at least this often whether
+// they want the processor.
+#define HW_SLICE_NS 5000
+// With both cores computing, how far one may be ahead of the other; and how
+// far when it touches the hardware, which has to see things in order.
+#define CORE_SLICE_NS 100000
+#define CORE_IO_SLICE_NS 10000
 
 uint32_t sim_ops;
 uint32_t sim_ops_due;
@@ -23,7 +32,7 @@ static uint64_t hw_next = NEVER;   // next moment the board model has something
 static uint64_t yield_at;          // next moment the host wants control
 static uint64_t wdt_at = NEVER;
 static uint32_t wdt_ms;
-static uint32_t irq_off;
+static uint32_t irq_off;      // of the core that runs, as base_ns and sim_ops
 static bool in_isr;
 static uint32_t sys_khz = 150000;
 
@@ -144,11 +153,24 @@ void irq_remove_handler(uint num, irq_handler_t handler) {
     irq_handler[num] = NULL;
 }
 
+static bool irq_line(uint num);
+
+irq_handler_t irq_get_exclusive_handler(uint num) {
+    return irq_handler[num];
+}
+
 void irq_set_enabled(uint num, bool enabled) {
     irq_enabled[num] = enabled;
+    if (enabled && irq_line(num)) {
+        sim_irq_raise(num);
+    }
 }
 
 uint32_t sim_irq_disable(void) {
+    // An atomic section also keeps the other core out of its own.
+    while (cores[1].on && cores[!sim_core].irq_off) {
+        sim_wait_until_ns(sim_time_ns() + 1000);
+    }
     return irq_off++;
 }
 
@@ -157,21 +179,47 @@ void sim_irq_restore(uint32_t state) {
     sim_ops_due = 0;
 }
 
+void sim_irq_raise(uint num) {
+    irq_pending |= 1u << num;
+    sim_ops_due = 0;
+}
+
+// Whether the source of an interrupt still asks for it.
+static bool irq_line(uint num) {
+    return num >= PIO0_IRQ_0 && num <= PIO2_IRQ_0 ? sim_pio_irq(num - PIO0_IRQ_0) : num == DMA_IRQ_0 && sim_dma_irq();
+}
+
 static void run_irqs(void) {
+    uint32_t again = 0;
     while (irq_pending && !irq_off && !in_isr) {
         int n = __builtin_ctz(irq_pending);
         irq_pending &= ~(1u << n);
+        if (n >= PIO0_IRQ_0 && !irq_line(n)) {
+            continue;
+        }
         if (irq_enabled[n] && irq_handler[n]) {
             in_isr = true;
             irq_handler[n]();
             in_isr = false;
+            if (irq_line(n)) {
+                again |= 1u << n;   // the handler did not remove the cause
+                sim_ops += 20;
+            }
         }
     }
+    irq_pending |= again;
 }
 
-static void note_edges(void) {
+static void line_edges(uint32_t changed, uint64_t now);
+
+static void note_edges(uint64_t now) {
     uint32_t changed = sim_pins.in ^ prev_in;
+    if (!changed) {
+        return;
+    }
     prev_in = sim_pins.in;
+    sim_pio_inputs_changed(now);
+    line_edges(changed, now);
     while (changed) {
         int pin = __builtin_ctz(changed);
         changed &= changed - 1;
@@ -224,6 +272,310 @@ static void uart_raise(uart_inst_t *u, uint32_t bits) {
     sim_ops_due = 0;
 }
 
+/* Pads ----------------------------------------------------------------------- */
+
+static uint32_t sio_out, sio_oe;
+static uint32_t line_high = ~0u;   // level of the UART transmit pins
+static uint32_t line_low;          // I2C pins held low
+
+// What drives each pad: the SIO, a PIO block, or a UART or I2C line that a PIO
+// program listens to. The PWM is the board model's.
+static void compose_pads(void) {
+    uint32_t out = sio_out, oe = sio_oe;
+    for (uint pin = 0; pin < NUM_BANK0_GPIOS; ++pin) {
+        uint32_t bit = 1u << pin, fn = sim_pins.func[pin];
+        if (fn >= GPIO_FUNC_PIO0 && fn <= GPIO_FUNC_PIO2) {
+            out = (out & ~bit) | (sim_pio_out(fn - GPIO_FUNC_PIO0) & bit);
+            oe = (oe & ~bit) | (sim_pio_oe(fn - GPIO_FUNC_PIO0) & bit);
+        } else if (fn == GPIO_FUNC_UART || fn == GPIO_FUNC_UART_AUX) {
+            out = (out & ~bit) | (line_high & bit);
+        } else if (fn == GPIO_FUNC_I2C) {
+            oe &= ~bit;
+        }
+    }
+    sim_pins.out = out & ~line_low;
+    sim_pins.oe = oe | line_low;
+}
+
+// An RP2350 pin does not reach the PIO before a function has been chosen for it.
+uint32_t sim_pio_in(void) {
+    uint32_t dead = 0;
+    static uint32_t live;
+    static uint8_t seen[32];
+    if (memcmp(seen, sim_pins.func, sizeof(seen))) {
+        memcpy(seen, sim_pins.func, sizeof(seen));
+        for (uint pin = 0; pin < NUM_BANK0_GPIOS; ++pin) {
+            dead |= (uint32_t)(seen[pin] == GPIO_FUNC_NULL) << pin;
+        }
+        live = ~dead & ((1u << NUM_BANK0_GPIOS) - 1);
+    }
+    return sim_pins.in & live;
+}
+
+/* UART and I2C lines, bit by bit --------------------------------------------- */
+
+// Transfers normally reach the board model whole. When a PIO program listens
+// to the line they are drawn on it as well, and what arrives on a UART's pin as
+// levels, from a PIO program or a toggled pin, is read as its receiver would.
+
+static int uart_pin(uart_inst_t *u, int rx);
+void sim_uart_rx(int id, int byte, double at_ns);
+
+static uint64_t uart_bit_at(uart_inst_t *u, uint64_t start, uint32_t half_bits) {
+    return start + 500000000ull * half_bits / (u->baud ? u->baud : 115200);
+}
+
+static void uart_draw(uart_inst_t *u, uint64_t start, uint8_t byte) {
+    uint i = (u->wave_at + u->wave_n) % MP_ARRAY_SIZE(u->wave);
+    uint32_t bits = (uint32_t)(byte & ((1u << u->bits) - 1)) << 1;
+    uint n = 1 + u->bits;
+    if (u->parity != UART_PARITY_NONE) {
+        bits |= (uint32_t)((__builtin_popcount(bits) & 1) ^ (u->parity == UART_PARITY_ODD)) << n++;
+    }
+    bits |= ((1u << u->stop) - 1) << n;
+    u->wave[i].start = start;
+    u->wave[i].bits = bits;
+    u->wave[i].n = n + 1;   // the first stop bit leaves the line high
+    u->wave_n++;
+}
+
+static uint64_t wave_next(uart_inst_t *u) {
+    return u->wave_n ? uart_bit_at(u, u->wave[u->wave_at].start, 2 * u->wave_bit) : NEVER;
+}
+
+static uint64_t listen_next(uart_inst_t *u) {
+    return u->line_start ? uart_bit_at(u, u->line_start, 2 * u->line_bit + 1) : NEVER;
+}
+
+static struct {
+    uint64_t start;
+    uint32_t quarter_ns, step, steps, scl, sda;
+    uint8_t *bytes;
+    size_t len;
+    uint32_t acks_high;     // bytes from here on end with a NACK
+    bool stop;
+} i2c_line[3];
+
+static void i2c_draw(int id, int scl, int sda, uint32_t hz, uint8_t addr, const uint8_t *buf, size_t bytes, bool nack, int flags) {
+    if (scl < 0 || sda < 0 || !hz || !(sim_pio_watches() & (js_net(scl) | js_net(sda)))) {
+        return;
+    }
+    free(i2c_line[id].bytes);
+    uint8_t *copy = malloc(bytes);
+    copy[0] = addr << 1 | (flags & SIM_I2C_READ);
+    memcpy(copy + 1, buf, bytes - 1);
+    i2c_line[id].start = sim_time_ns();
+    i2c_line[id].quarter_ns = 250000000u / hz;
+    i2c_line[id].step = 0;
+    i2c_line[id].steps = 1 + 27 * bytes + 4;
+    i2c_line[id].scl = 1u << scl;
+    i2c_line[id].sda = 1u << sda;
+    i2c_line[id].bytes = copy;
+    i2c_line[id].len = bytes;
+    i2c_line[id].acks_high = nack ? 0 : (flags & SIM_I2C_READ) ? bytes - 1 : bytes;
+    i2c_line[id].stop = !(flags & SIM_I2C_NOSTOP) || nack;
+}
+
+// Step 0 is the start condition; then each bit has three: clock low, data,
+// clock high; at last the stop or what prepares a repeated start.
+static uint64_t i2c_next(int id) {
+    uint32_t s = i2c_line[id].step;
+    if (s >= i2c_line[id].steps) {
+        return NEVER;
+    }
+    uint32_t quarters = s == 0 ? 0 : 2 + (s - 1) / 3 * 4 + (s - 1) % 3;
+    return i2c_line[id].start + (uint64_t)quarters * i2c_line[id].quarter_ns;
+}
+
+static void i2c_step(int id) {
+    uint32_t s = i2c_line[id].step++, scl = i2c_line[id].scl, sda = i2c_line[id].sda;
+    if (s == 0) {
+        line_low = (line_low & ~scl) | sda;
+        return;
+    }
+    uint32_t bit = (s - 1) / 3, at = bit / 9;
+    switch ((s - 1) % 3) {
+        case 0:
+            if (at >= i2c_line[id].len && bit % 9) {
+                line_low &= ~sda;   // the stop condition itself
+            } else {
+                line_low |= scl;
+            }
+            break;
+        case 1: {
+            bool high;
+            if (at >= i2c_line[id].len) {
+                high = !i2c_line[id].stop;
+            } else if (bit % 9 == 8) {
+                high = at >= i2c_line[id].acks_high;
+            } else {
+                high = i2c_line[id].bytes[at] >> (7 - bit % 9) & 1;
+            }
+            line_low = high ? line_low & ~sda : line_low | sda;
+            break;
+        }
+        case 2:
+            line_low &= ~scl;
+            break;
+    }
+}
+
+static uint64_t line_next(void) {
+    uint64_t t = MIN(i2c_next(0), MIN(i2c_next(1), i2c_next(2)));
+    for (int i = 0; i < 2; ++i) {
+        t = MIN(t, MIN(wave_next(&sim_uart[i]), listen_next(&sim_uart[i])));
+    }
+    return t;
+}
+
+// Returns whether a pad changed.
+static bool line_run(uint64_t now) {
+    uint32_t high = line_high, low = line_low;
+    for (int i = 0; i < 3; ++i) {
+        if (i2c_next(i) <= now) {
+            i2c_step(i);
+        }
+    }
+    for (int i = 0; i < 2; ++i) {
+        uart_inst_t *u = &sim_uart[i];
+        if (listen_next(u) <= now) {
+            int pin = uart_pin(u, 1);
+            uint32_t level = pin >= 0 ? sim_pins.in >> pin & 1 : 1;
+            uint stop = 1 + u->bits + (u->parity != UART_PARITY_NONE);
+            if (u->line_bit == 0 && level) {
+                u->line_start = 0;   // too short for a start bit
+            } else if (u->line_bit < stop) {
+                if (u->line_bit > 0 && u->line_bit <= u->bits) {
+                    u->line_data |= level << (u->line_bit - 1);
+                }
+                u->line_bit++;
+            } else {
+                uint32_t bad = level ? 0 : UART_UARTDR_FE_BITS | (u->line_data ? 0 : UART_UARTDR_BE_BITS);
+                u->line_start = 0;
+                sim_uart_rx(i, u->line_data | bad, (double)now);
+            }
+        }
+        if (wave_next(u) <= now) {
+            int pin = uart_pin(u, 0);
+            uint32_t bit = pin >= 0 ? 1u << pin : 0;
+            line_high = (u->wave[u->wave_at].bits >> u->wave_bit & 1) ? line_high | bit : line_high & ~bit;
+            if (++u->wave_bit == u->wave[u->wave_at].n) {
+                u->wave_bit = 0;
+                u->wave_at = (u->wave_at + 1) % MP_ARRAY_SIZE(u->wave);
+                u->wave_n--;
+            }
+        }
+    }
+    return high != line_high || low != line_low;
+}
+
+// A falling edge on an idle receive pin is a start bit.
+static void line_edges(uint32_t changed, uint64_t now) {
+    for (int i = 0; i < 2; ++i) {
+        uart_inst_t *u = &sim_uart[i];
+        if (u->baud && !u->line_start) {
+            int pin = uart_pin(u, 1);
+            if (pin >= 0 && (changed >> pin & 1) && !(sim_pins.in >> pin & 1)) {
+                u->line_start = MAX(now, 1);
+                u->line_bit = 0;
+                u->line_data = 0;
+            }
+        }
+    }
+}
+
+/* The hardware --------------------------------------------------------------- */
+
+double sim_hw_time;
+bool sim_hw_noticed;
+bool sim_hw_fifo_moved;
+static bool in_hw;
+uint32_t sim_wake_pins;   // GPIOs whose change ends a wait
+
+static uint64_t from_js(double t) {
+    return t >= 1.8e19 ? NEVER : (uint64_t)t;
+}
+
+// Something of the chip runs by itself and has to be followed closely. (The
+// board model alone tells its next event.)
+static bool hw_busy(void) {
+    return sim_pio_active() || sim_dma_next() != NEVER || line_next() != NEVER;
+}
+
+static void tell_pads(void) {
+    compose_pads();
+    hw_next = from_js(js_pins(sim_hw_time));
+    note_edges((uint64_t)sim_hw_time);
+}
+
+void sim_pio_flush(void) {
+    if (sim_pio_pads_changed) {
+        sim_pio_pads_changed = false;
+        tell_pads();
+        sim_ops_due = 0;
+    }
+}
+
+// Let the board model, the PIO, the DMA and the lines run to `t`, in the order
+// of time. With `wake` it stops when the processor is wanted. Returns the time
+// it has reached.
+static uint64_t hw_run(uint64_t t, bool wake) {
+    if (in_hw || !hw_busy()) {
+        return t;
+    }
+    in_hw = true;
+    sim_hw_fifo_moved = false;
+    uint32_t before = sim_pins.in;
+    for (;;) {
+        uint64_t due = MIN(hw_next, MIN(sim_dma_next(), line_next()));
+        uint64_t p = sim_pio_run(MIN(t, due));
+        if (p == NEVER) {
+            if (due > t) {
+                break;
+            }
+            sim_hw_time = MAX(sim_hw_time, (double)due);
+            if (hw_next <= due) {
+                hw_next = from_js(js_advance((double)due));
+                note_edges(due);
+            }
+            if (sim_dma_next() <= due) {
+                sim_dma_run(due);
+            }
+            if (line_next() <= due && line_run(due)) {
+                tell_pads();
+            }
+        }
+        sim_pio_flush();
+        if (wake && (sim_hw_fifo_moved || ((sim_pins.in ^ before) & sim_wake_pins) || (irq_pending && !irq_off && !in_isr))) {
+            t = MIN(t, (uint64_t)sim_hw_time);
+            break;
+        }
+    }
+    sim_hw_time = MAX(sim_hw_time, (double)t);
+    in_hw = false;
+    return t;
+}
+
+static void let_other_core_catch_up(void);
+
+void sim_sync(void) {
+    if (in_hw) {
+        return;
+    }
+    if (cores[1].on) {
+        let_other_core_catch_up();
+    }
+    uint64_t now = sim_time_ns();
+    hw_run(now, false);
+    sim_hw_time = MAX(sim_hw_time, (double)now);
+}
+
+// The present, for a call to the board model.
+static double board_now(void) {
+    sim_sync();
+    return (double)sim_time_ns();
+}
+
 /* The event loop ----------------------------------------------------------- */
 
 static uint64_t next_event(void) {
@@ -241,14 +593,10 @@ static uint64_t next_event(void) {
     return t;
 }
 
-static uint64_t from_js(double t) {
-    return t >= 1.8e19 ? NEVER : (uint64_t)t;
-}
-
 static void handle_events(uint64_t now) {
     if (hw_next <= now) {
         hw_next = from_js(js_advance((double)now));
-        note_edges();
+        note_edges(now);
     }
     for (int i = 0; i < 2; ++i) {
         uart_inst_t *u = &sim_uart[i];
@@ -274,70 +622,212 @@ static void handle_events(uint64_t now) {
     }
     if (yield_at <= now) {
         yield_at = from_js(js_yield((double)now));
-        note_edges();
+        // What a person did may have set something going in the circuit.
+        hw_next = from_js(js_advance((double)now));
+        note_edges(now);
         sim_net_look();
     }
 }
 
+/* Two cores ------------------------------------------------------------------ */
+
+// Core 0 handles interrupts and everything else the board does; core 1 only
+// runs its thread. Each has a clock of its own, and the one that is behind runs.
+
+core_t cores[2];
+int sim_core;
+
+static bool irq_due(uint32_t off) {
+    return irq_pending && !off && !in_isr;
+}
+
+// Turns of uneven length: with equal ones a loop would be left at the same
+// bytecode every time.
+static uint32_t slice_ns = CORE_SLICE_NS;
+
+static void next_slice(void) {
+    static uint32_t seed = 1;
+    seed = seed * 1103515245u + 12345u;
+    slice_ns = CORE_SLICE_NS / 2 + (seed >> 16) % (CORE_SLICE_NS / 2);
+}
+
+static uint64_t other_time(void) {
+    const core_t *o = &cores[!sim_core];
+    return o->waiting ? o->until : o->base_ns;
+}
+
+// When the other core has to run.
+static uint64_t other_due(void) {
+    const core_t *o = &cores[!sim_core];
+    if (sim_core == 1) {
+        if (irq_due(o->irq_off)) {
+            return 0;
+        }
+        if (o->waiting) {
+            return MIN(next_event(), o->until);
+        }
+    }
+    return o->waiting ? o->until : o->base_ns + slice_ns;
+}
+
+static void switch_core(void) {
+    next_slice();
+    core_t *me = &cores[sim_core], *o = &cores[!sim_core];
+    fold();
+    me->base_ns = base_ns;
+    me->irq_off = irq_off;
+    sim_core = !sim_core;
+    base_ns = o->base_ns;
+    irq_off = o->irq_off;
+    sim_ops = 0;
+    sim_ops_due = 0;
+    sim_turn_due = UINT32_MAX;
+    sim_core_swap();
+}
+
+// Leave the processor to the other core until it reaches `t`.
+static void stand_by(uint64_t t) {
+    core_t *me = &cores[sim_core];
+    me->waiting = true;
+    me->until = t;
+    switch_core();
+    me->waiting = false;
+}
+
+static void let_other_core_catch_up(void) {
+    uint64_t now = sim_time_ns();
+    const core_t *o = &cores[!sim_core];
+    if (!o->waiting && o->base_ns + CORE_IO_SLICE_NS < now) {
+        stand_by(now);
+    }
+}
+
+static void core1_pass(uint64_t t) {
+    while (base_ns < t) {
+        if (other_due() < t) {
+            stand_by(t);
+        } else {
+            base_ns = t;
+        }
+    }
+}
+
+// Core 1 starts at `entry`, now.
+void sim_core1_start(void (*entry)(void)) {
+    fold();
+    cores[1] = (core_t) {.on = true, .base_ns = base_ns};
+    sim_core_prepare(entry);
+    sim_ops_due = 0;
+}
+
+void sim_core1_stop(void) {
+    cores[1].on = false;
+}
+
+// The end of core 1's thread: it never gets the processor again.
+void sim_core1_done(void) {
+    cores[1].on = false;
+    switch_core();
+}
+
+/* The processor's clock ------------------------------------------------------ */
+
+uint32_t sim_turn_due = UINT32_MAX;
+
+static uint32_t ops_until(uint64_t t) {
+    uint64_t left = t > base_ns ? (t - base_ns) / ns_per_op + 1 : 0;
+    return left > 0x40000000 ? 0x40000000 : (uint32_t)left;
+}
+
 static void schedule(void) {
     fold();
-    if (irq_pending && !irq_off && !in_isr) {
+    sim_turn_due = UINT32_MAX;
+    if (sim_core == 0 && irq_due(irq_off)) {
         sim_ops_due = 0;
         return;
     }
-    uint64_t t = next_event();
+    uint64_t t = sim_core == 0 ? next_event() : NEVER;
+    if (hw_busy()) {
+        t = MIN(t, MAX(MIN(sim_pio_next(), MIN(sim_dma_next(), line_next())), base_ns + HW_SLICE_NS));
+    }
     if (irq_off || in_isr) {
         // Alarms wait until interrupts are back; do not spin on them.
         t = MAX(t, base_ns + 20000);
     }
-    uint64_t left = t > base_ns ? (t - base_ns) / ns_per_op + 1 : 0;
-    sim_ops_due = left > 0x40000000 ? 0x40000000 : (uint32_t)left;
+    if (cores[1].on) {
+        uint64_t turn = other_due();
+        sim_turn_due = ops_until(turn);
+        t = MIN(t, turn);
+    }
+    sim_ops_due = ops_until(t);
 }
 
-// Move the clock to `t`, handling everything on the way.
-static void run_to(uint64_t t) {
+void sim_turn(void) {
+    fold();
+    while (cores[1].on && other_due() <= base_ns) {
+        switch_core();
+    }
+    schedule();
+}
+
+// Move core 0's clock to `t`, handling everything on the way; with `first`,
+// only up to the first thing that happens. `idle`: it does nothing meanwhile,
+// so the other core may use the time.
+static void run_to(uint64_t t, bool first, bool idle) {
     for (;;) {
-        uint64_t e = next_event();
-        if (e > t) {
-            break;
+        uint64_t e = next_event(), lim = MIN(e, t);
+        if (cores[1].on && other_time() + (idle ? 0 : CORE_SLICE_NS) < lim && !irq_due(irq_off)) {
+            stand_by(lim);
+            continue;
         }
-        if (e > base_ns) {
-            base_ns = e;
+        uint64_t at = hw_run(lim, idle);
+        bool stopped = at < lim || (idle && sim_hw_fifo_moved);
+        if (at > base_ns) {
+            base_ns = at;
+        }
+        if (!stopped && next_event() > t && !irq_due(irq_off)) {
+            break;
         }
         handle_events(base_ns);
         fold();
-        if (irq_off || in_isr) {
-            break;
+        if (irq_off || in_isr || first) {
+            return;
         }
-    }
-    if (t > base_ns) {
-        base_ns = t;
     }
 }
 
 void sim_service(void) {
     fold();
-    run_to(base_ns);
-    run_irqs();
-    schedule();
+    if (sim_core == 0) {
+        run_to(base_ns, false, false);
+        run_irqs();
+        fold();
+    } else {
+        hw_run(base_ns, false);
+    }
+    sim_turn();
 }
 
 void sim_spend_ns(uint64_t ns) {
     fold();
-    run_to(base_ns + ns);
+    uint64_t t = base_ns + ns;
+    if (sim_core == 0) {
+        run_to(t, false, true);
+        base_ns = MAX(base_ns, t);
+    } else {
+        core1_pass(t);
+    }
     schedule();
 }
 
 void sim_wait_until_ns(uint64_t t) {
     fold();
-    uint64_t e = next_event();
-    if (e > t) {
-        e = t;
+    if (sim_core == 0) {
+        run_to(t, true, true);
+    } else {
+        // Nothing wakes core 1, so it looks for itself now and then.
+        core1_pass(MIN(t, MAX(base_ns, sim_time_ns()) + 1000000));
     }
-    if (e > base_ns) {
-        base_ns = e;
-    }
-    handle_events(base_ns);
     schedule();
 }
 
@@ -347,6 +837,7 @@ void sim_reset_hw(void) {
     memset(&sim_pins, 0, sizeof(sim_pins));
     memset(sim_pins.func, GPIO_FUNC_NULL, sizeof(sim_pins.func));
     memset(sim_pins.drive, 1, sizeof(sim_pins.drive));
+    sio_out = sio_oe = 0;
     // Out of reset every pad has its pull-down enabled.
     sim_pins.pull_down = (1u << NUM_BANK0_GPIOS) - 1;
     sim_pins_changed();
@@ -355,21 +846,32 @@ void sim_reset_hw(void) {
 /* GPIO --------------------------------------------------------------------- */
 
 void sim_pins_changed(void) {
-    hw_next = from_js(js_pins((double)sim_time_ns()));
-    note_edges();
+    uint64_t now = sim_time_ns();
+    compose_pads();
+    hw_next = from_js(js_pins((double)now));
+    note_edges(now);
     sim_ops_due = 0;
 }
 
 static void pwm_apply_pin(uint pin);
 
+sim_padsbank0_t *sim_pads_bank0(void) {
+    static sim_padsbank0_t pads;
+    for (uint pin = 0; pin < NUM_BANK0_GPIOS; ++pin) {
+        pads.io[pin] = sim_pins.func[pin] == GPIO_FUNC_NULL ? PADS_BANK0_GPIO0_ISO_BITS : 0;
+    }
+    return &pads;
+}
+
 void gpio_set_function(uint pin, uint fn) {
     if (sim_pins.func[pin] == fn) {
         return;
     }
+    sim_sync();
     bool was_pwm = sim_pins.func[pin] == GPIO_FUNC_PWM;
     sim_pins.func[pin] = fn;
     if (was_pwm) {
-        js_pwm((double)sim_time_ns(), pin, 0, 0);
+        js_pwm(board_now(), pin, 0, 0);
     }
     if (fn == GPIO_FUNC_PWM) {
         pwm_apply_pin(pin);
@@ -383,43 +885,46 @@ uint gpio_get_function(uint pin) {
 
 static void set_word(uint32_t *word, uint32_t value) {
     if (*word != value) {
+        sim_sync();
         *word = value;
         sim_pins_changed();
     }
 }
 
 void gpio_set_dir(uint pin, bool out) {
-    set_word(&sim_pins.oe, out ? sim_pins.oe | 1u << pin : sim_pins.oe & ~(1u << pin));
+    set_word(&sio_oe, out ? sio_oe | 1u << pin : sio_oe & ~(1u << pin));
 }
 
 bool gpio_is_dir_out(uint pin) {
-    return sim_pins.oe >> pin & 1;
+    return sio_oe >> pin & 1;
 }
 
 void gpio_put(uint pin, bool value) {
-    set_word(&sim_pins.out, value ? sim_pins.out | 1u << pin : sim_pins.out & ~(1u << pin));
+    set_word(&sio_out, value ? sio_out | 1u << pin : sio_out & ~(1u << pin));
 }
 
 bool gpio_get(uint pin) {
+    sim_sync();
     return sim_pins.in >> pin & 1;
 }
 
 void gpio_set_mask64(uint64_t mask) {
-    set_word(&sim_pins.out, sim_pins.out | (uint32_t)mask);
+    set_word(&sio_out, sio_out | (uint32_t)mask);
 }
 
 void gpio_clr_mask64(uint64_t mask) {
-    set_word(&sim_pins.out, sim_pins.out & ~(uint32_t)mask);
+    set_word(&sio_out, sio_out & ~(uint32_t)mask);
 }
 
 void gpio_xor_mask64(uint64_t mask) {
-    set_word(&sim_pins.out, sim_pins.out ^ (uint32_t)mask);
+    set_word(&sio_out, sio_out ^ (uint32_t)mask);
 }
 
 void gpio_set_pulls(uint pin, bool up, bool down) {
     uint32_t u = up ? sim_pins.pull_up | 1u << pin : sim_pins.pull_up & ~(1u << pin);
     uint32_t d = down ? sim_pins.pull_down | 1u << pin : sim_pins.pull_down & ~(1u << pin);
     if (u != sim_pins.pull_up || d != sim_pins.pull_down) {
+        sim_sync();
         sim_pins.pull_up = u;
         sim_pins.pull_down = d;
         sim_pins_changed();
@@ -478,9 +983,11 @@ bool set_sys_clock_khz(uint32_t khz, bool required) {
         for (uint32_t pd1 = 1; pd1 <= 7; ++pd1) {
             for (uint32_t pd2 = 1; pd2 <= pd1; ++pd2) {
                 if (12000 * fb == khz * pd1 * pd2) {
+                    sim_sync();
                     fold();
                     sys_khz = khz;
                     ns_per_op = NS_PER_OP_AT_150MHZ * 150000 / khz;
+                    sim_pio_clock_changed();
                     schedule();
                     return true;
                 }
@@ -529,18 +1036,16 @@ void watchdog_update(void) {
 
 /* ADC ---------------------------------------------------------------------- */
 
-sim_adc_t sim_adc;
-static uint adc_channel;
-
 void adc_init(void) {
     sim_adc.cs |= ADC_CS_EN_BITS;
 }
 
 void adc_gpio_init(uint pin) {
+    sim_sync();
     sim_pins.func[pin] = GPIO_FUNC_NULL;
     sim_pins.pull_up &= ~(1u << pin);
     sim_pins.pull_down &= ~(1u << pin);
-    sim_pins.oe &= ~(1u << pin);
+    sio_oe &= ~(1u << pin);
     sim_pins_changed();
 }
 
@@ -549,12 +1054,16 @@ void adc_set_temp_sensor_enabled(bool on) {
 }
 
 void adc_select_input(uint channel) {
-    adc_channel = channel;
+    sim_adc.cs = (sim_adc.cs & ~0xf000u) | channel << 12;
 }
 
 uint16_t adc_read(void) {
     sim_spend_ns(2000);   // 96 cycles of the 48 MHz ADC clock
-    return js_adc((double)sim_time_ns(), adc_channel) & 0xfff;
+    return js_adc(board_now(), sim_adc.cs >> 12 & 15) & 0xfff;
+}
+
+uint16_t sim_adc_convert(uint channel) {
+    return js_adc(sim_hw_time, channel) & 0xfff;
 }
 
 /* PWM ---------------------------------------------------------------------- */
@@ -570,7 +1079,7 @@ static void pwm_apply_pin(uint pin) {
     sim_pwm_slice_t *s = &sim_pwm.slice[slice];
     if (!(s->csr & 1) || s->div == 0) {
         // Stopped: the output stays at whatever the counter comparison gave.
-        js_pwm((double)sim_time_ns(), pin, 0, 0);
+        js_pwm(board_now(), pin, 0, 0);
         return;
     }
     double hz = (double)sys_khz * 1000.0 * 16.0 / s->div / (s->top + 1);
@@ -579,7 +1088,7 @@ static void pwm_apply_pin(uint pin) {
     if (pwm_invert[slice] >> chan & 1) {
         duty = 1.0 - duty;
     }
-    js_pwm((double)sim_time_ns(), pin, hz, duty);
+    js_pwm(board_now(), pin, hz, duty);
 }
 
 static void pwm_apply(uint slice) {
@@ -624,9 +1133,10 @@ uint i2c_set_baudrate(i2c_inst_t *i2c, uint hz) {
 }
 
 int sim_i2c_transfer(int id, int scl, int sda, uint32_t hz, uint8_t addr, uint8_t *buf, size_t len, int flags) {
-    int ret = js_i2c((double)sim_time_ns(), id, scl, sda, hz, addr, flags, buf, len);
+    int ret = js_i2c(board_now(), id, scl, sda, hz, addr, flags, buf, len);
     // A NACK on the address ends the transfer after nine clocks.
     size_t bytes = ret < 0 ? 1 : len + 1;
+    i2c_draw(id < 0 ? 2 : id, scl, sda, hz, addr, buf, bytes, ret < 0, flags);
     sim_spend_ns((uint64_t)bytes * 9 * 1000000000ull / hz + 4000);
     hw_next = 0;
     sim_ops_due = 0;
@@ -696,7 +1206,7 @@ static int spi_pin(spi_inst_t *spi, int which) {
 }
 
 void sim_spi_transfer(int id, int sck, int mosi, int miso, uint32_t hz, int mode, const uint8_t *src, uint8_t *dst, size_t len) {
-    js_spi((double)sim_time_ns(), id, sck, mosi, miso, hz, mode, src, dst, len);
+    js_spi(board_now(), id, sck, mosi, miso, hz, mode, src, dst, len);
     sim_spend_ns((uint64_t)len * 8 * 1000000000ull / (hz ? hz : 1000000) + 1000);
     hw_next = 0;
     sim_ops_due = 0;
@@ -728,6 +1238,8 @@ uint uart_init(uart_inst_t *u, uint baud) {
     u->baud = baud;
     u->rx_len = 0;
     u->regs.mis = 0;
+    u->wave_n = 0;
+    u->line_start = 0;
     return baud;
 }
 
@@ -779,11 +1291,18 @@ uint16_t sim_uart_get(uart_inst_t *u) {
 }
 
 void sim_uart_put(uart_inst_t *u, uint8_t byte) {
+    sim_sync();
     uint64_t now = sim_time_ns();
     uint64_t start = u->tx_free_at_ns > now ? u->tx_free_at_ns : now;
     u->tx_free_at_ns = start + uart_char_ns(u);
     u->tx_len = 1;
-    double next = js_uart_tx((double)u->tx_free_at_ns, u->id, uart_pin(u, 0), u->baud, byte);
+    int pin = uart_pin(u, 0);
+    // If a PIO program listens, the byte goes over the wire bit by bit.
+    bool drawn = pin >= 0 && u->wave_n < MP_ARRAY_SIZE(u->wave) && (sim_pio_watches() & js_net(pin));
+    if (drawn) {
+        uart_draw(u, start, byte);
+    }
+    double next = js_uart_tx((double)u->tx_free_at_ns, u->id, pin, u->baud, byte | (drawn ? SIM_UART_DRAWN : 0));
     hw_next = MIN(hw_next, from_js(next));
     sim_ops_due = 0;
 }
@@ -817,6 +1336,8 @@ int EMSCRIPTEN_KEEPALIVE sim_uart_info(int id, int what) {
 #define PADS_BANK0 0x40038000u
 #define IO_BANK0 0x40028000u
 #define SIO 0xd0000000u
+#define ADC 0x400a0000u
+#define PIO0 0x50200000u
 
 static uint32_t reg_read(uint32_t a) {
     if (a == 0x40000000) {
@@ -832,13 +1353,19 @@ static uint32_t reg_read(uint32_t a) {
         uint pin = (a - IO_BANK0) / 8;
         return (a & 4) ? sim_pins.func[pin] : (sim_pins.in >> pin & 1) << 17;
     }
+    if (a >= ADC && a < ADC + 0x14) {
+        return sim_adc_reg_read(a - ADC);
+    }
+    if (a >= PIO0 && a < PIO0 + 0x300000 && (a & 0xfffff) < sizeof(pio_hw_t)) {
+        return sim_pio_reg_read((a - PIO0) >> 20, a & 0xfffff);
+    }
     switch (a) {
         case SIO + 0x004:
             return sim_pins.in;
         case SIO + 0x010:
-            return sim_pins.out;
+            return sio_out;
         case SIO + 0x030:
-            return sim_pins.oe;
+            return sio_oe;
         case 0x400b0028:    // TIMER0 TIMERAWL
             return (uint32_t)sim_time_us();
         case 0x400b0024:
@@ -867,36 +1394,52 @@ static void reg_write(uint32_t a, uint32_t v) {
         gpio_set_function((a - IO_BANK0) / 8, v & 0x1f);
         return;
     }
+    if (a >= ADC && a < ADC + 0x14) {
+        sim_adc_reg_write(a - ADC, v);
+        return;
+    }
+    if (a >= PIO0 && a < PIO0 + 0x300000 && (a & 0xfffff) < sizeof(pio_hw_t)) {
+        sim_pio_reg_write((a - PIO0) >> 20, a & 0xfffff, v);
+        return;
+    }
     switch (a) {
         case SIO + 0x010:
-            set_word(&sim_pins.out, v);
+            set_word(&sio_out, v);
             break;
         case SIO + 0x018:
-            set_word(&sim_pins.out, sim_pins.out | v);
+            set_word(&sio_out, sio_out | v);
             break;
         case SIO + 0x020:
-            set_word(&sim_pins.out, sim_pins.out & ~v);
+            set_word(&sio_out, sio_out & ~v);
             break;
         case SIO + 0x028:
-            set_word(&sim_pins.out, sim_pins.out ^ v);
+            set_word(&sio_out, sio_out ^ v);
             break;
         case SIO + 0x030:
-            set_word(&sim_pins.oe, v);
+            set_word(&sio_oe, v);
             break;
         case SIO + 0x038:
-            set_word(&sim_pins.oe, sim_pins.oe | v);
+            set_word(&sio_oe, sio_oe | v);
             break;
         case SIO + 0x040:
-            set_word(&sim_pins.oe, sim_pins.oe & ~v);
+            set_word(&sio_oe, sio_oe & ~v);
             break;
         case SIO + 0x048:
-            set_word(&sim_pins.oe, sim_pins.oe ^ v);
+            set_word(&sio_oe, sio_oe ^ v);
             break;
     }
 }
 
-uint32_t sim_mem_read(uint32_t a, unsigned size) {
+// The registers of the PIO are objects of the simulator as well: a buffer made
+// from a StateMachine points there.
+static uint32_t bus_address(uint32_t a) {
+    uint32_t at = a - (uint32_t)(uintptr_t)sim_pio;
+    return at < sizeof(sim_pio) ? PIO0 + (at / sizeof(pio_hw_t) << 20) + at % sizeof(pio_hw_t) : a;
+}
+
+uint32_t sim_bus_read(uint32_t a, unsigned size) {
     uint32_t v = 0;
+    a = bus_address(a);
     if (a >= 1024 && a + size <= __builtin_wasm_memory_size(0) * 65536u) {
         memcpy(&v, (void *)(uintptr_t)a, size);    // the address of a real object
     } else if (a >= 0x10000000 && a + size <= 0x10000000 + PICO_FLASH_SIZE_BYTES) {
@@ -907,10 +1450,23 @@ uint32_t sim_mem_read(uint32_t a, unsigned size) {
     return size == 4 ? v : v & ((1u << (8 * size)) - 1);
 }
 
-void sim_mem_write(uint32_t a, unsigned size, uint32_t v) {
+void sim_bus_write(uint32_t a, unsigned size, uint32_t v) {
+    a = bus_address(a);
     if (a >= 1024 && a + size <= __builtin_wasm_memory_size(0) * 65536u) {
         memcpy((void *)(uintptr_t)a, &v, size);
     } else {
-        reg_write(a & ~3u, v);
+        // A narrow write puts its value on every lane of the bus.
+        reg_write(a & ~3u, size == 1 ? v * 0x01010101u : size == 2 ? v * 0x00010001u : v);
     }
+}
+
+uint32_t sim_mem_read(uint32_t a, unsigned size) {
+    sim_sync();
+    return sim_bus_read(a, size);
+}
+
+void sim_mem_write(uint32_t a, unsigned size, uint32_t v) {
+    sim_sync();
+    sim_bus_write(a, size, v);
+    sim_pio_flush();
 }

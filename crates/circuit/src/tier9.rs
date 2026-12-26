@@ -25,6 +25,7 @@
 //! integrates without solving the circuit again; an A4988's chopper still
 //! regulates its current behaviourally (the coil is a current source then).
 
+use std::collections::VecDeque;
 use std::f64::consts::{PI, TAU};
 
 use crate::devices::Seconds;
@@ -615,6 +616,17 @@ pub const ARM_TIME: Seconds = 1.0;
 pub const FAILSAFE: Seconds = 0.5;
 /// Pulses at or below this width count as minimum throttle (s).
 const THROTTLE_MIN: Seconds = 1.05e-3;
+/// Time the DShot value 0 has to come before it arms (an estimate: it
+/// depends on the ESC's firmware).
+pub const DSHOT_ARM_TIME: Seconds = 0.3;
+/// The answer to a bidirectional DShot frame begins this long after it, and
+/// its bits are this much shorter.
+const DSHOT_REPLY_DELAY: Seconds = 30e-6;
+const DSHOT_REPLY_SPEED: f64 = 1.25;
+/// Pole pairs of the drone motor: the ESC measures electrical turns.
+pub const ESC_POLE_PAIRS: f64 = 7.0;
+/// A servo pulse is followed by at least this much quiet.
+const SERVO_GAP: Seconds = 100e-6;
 /// Time constant of the motor and propeller speeding up / slowing down.
 const ESC_TAU: Seconds = 0.25;
 
@@ -633,6 +645,17 @@ pub struct Esc {
     /// Last valid pulse width (s).
     pub pulse: Option<Seconds>,
     rise: Option<Seconds>,
+    /// The end and width of a pulse that is a servo signal if nothing
+    /// follows at once.
+    ended: Option<(Seconds, Seconds)>,
+    /// The edges of the DShot frame coming in, and the level of its pulses.
+    frame: Vec<Seconds>,
+    frame_high: bool,
+    /// The frames are DShot; the last value.
+    pub dshot: Option<u16>,
+    /// The answer to a bidirectional frame: levels, then the line let go.
+    reply: VecDeque<(Seconds, Option<bool>)>,
+    line: Option<bool>,
     last_pulse: Seconds,
     low_since: Option<Seconds>,
     pub rpm: f64,
@@ -656,6 +679,12 @@ impl Esc {
             throttle: 0.0,
             pulse: None,
             rise: None,
+            ended: None,
+            frame: Vec::new(),
+            frame_high: true,
+            dshot: None,
+            reply: VecDeque::new(),
+            line: None,
             last_pulse: f64::NEG_INFINITY,
             low_since: None,
             rpm: 0.0,
@@ -688,6 +717,9 @@ impl Esc {
             self.state = EscState::Off;
             self.throttle = 0.0;
             self.pulse = None;
+            self.dshot = None;
+            self.reply.clear();
+            self.line = None;
         }
     }
 
@@ -697,14 +729,122 @@ impl Esc {
         if self.state == EscState::Off {
             return;
         }
+        if self.line.is_some() || !self.reply.is_empty() {
+            return; // its own answer
+        }
+        self.dshot_edge(now, high);
         if high {
             self.rise = Some(now);
+            self.ended = None;
+        } else if let Some(rise) = self.rise.take() {
+            self.ended = Some((now, now - rise));
+        }
+    }
+
+    /// Collect the 16 pulses of a DShot frame (Low ones: the bidirectional
+    /// kind) and act on it if the checksum is right.
+    fn dshot_edge(&mut self, now: Seconds, high: bool) {
+        // The bits follow each other within 7 µs, also at DShot150.
+        if self.frame.last().is_none_or(|t| now - t > 8e-6) {
+            self.frame.clear();
+            self.frame_high = high;
+        }
+        self.frame.push(now);
+        if self.frame.len() < 32 {
             return;
         }
-        let Some(r) = self.rise.take() else {
+        let t = std::mem::take(&mut self.frame);
+        let bit = (t[30] - t[0]) / 15.0;
+        let kbit = 1e-3 / bit;
+        if ![150.0, 300.0, 600.0, 1200.0]
+            .iter()
+            .any(|k| (kbit / k - 1.0).abs() < 0.1)
+        {
             return;
+        }
+        let frame = t
+            .chunks(2)
+            .fold(0u16, |f, p| f << 1 | u16::from(p[1] - p[0] > bit * 0.5625));
+        let bidirectional = !self.frame_high;
+        let v = frame >> 4;
+        let sum = (v ^ v >> 4 ^ v >> 8) & 15;
+        if frame & 15 != if bidirectional { !sum & 15 } else { sum } {
+            self.warning
+                .get_or_insert("ESC: DShot frame with a wrong checksum — ignored".into());
+            return;
+        }
+        self.rise = None;
+        self.ended = None;
+        self.pulse = None;
+        self.dshot = Some(v >> 1);
+        self.last_pulse = now;
+        self.command(now, v >> 1);
+        if bidirectional {
+            self.answer(now + DSHOT_REPLY_DELAY, bit / DSHOT_REPLY_SPEED);
+        }
+    }
+
+    /// A DShot value: 0 stop, 1–47 commands, 48–2047 throttle.
+    fn command(&mut self, now: Seconds, value: u16) {
+        let throttle = if value < 48 {
+            0.0
+        } else {
+            f64::from(value - 48) / 1999.0
         };
-        let w = now - r;
+        self.set_throttle(now, throttle, value < 48);
+        match value {
+            0 | 48.. => {}
+            1..=5 => {
+                // Only while the motor stands still, one after another.
+                if self.state == EscState::Armed && self.rpm < 1.0 && now - self.last_beep > 0.26 {
+                    self.beep(now);
+                }
+            }
+            _ => {
+                self.warning.get_or_insert(format!(
+                    "ESC: DShot command {value} is not simulated — only the beeps (1–5) are"
+                ));
+            }
+        }
+    }
+
+    /// Send the time of one electrical turn: 3 bits of shift and 9 of
+    /// mantissa in µs, 4 of checksum, in GCR, each 1 a change of level.
+    fn answer(&mut self, at: Seconds, bit: Seconds) {
+        const GCR: [u32; 16] = [
+            0x19, 0x1b, 0x12, 0x13, 0x1d, 0x15, 0x16, 0x17, 0x1a, 0x09, 0x0a, 0x0b, 0x1e, 0x0d,
+            0x0e, 0x0f,
+        ];
+        let mut period = (60e6 / (self.rpm.max(1e-3) * ESC_POLE_PAIRS)).round() as u32;
+        let mut shift = 0;
+        while period > 511 && shift < 7 {
+            period >>= 1;
+            shift += 1;
+        }
+        let v = shift << 9 | period.min(511);
+        let v = v << 4 | (!(v ^ v >> 4 ^ v >> 8) & 15);
+        let code = (0..4).fold(0, |c, i| c << 5 | GCR[(v >> (12 - 4 * i) & 15) as usize]);
+        let mut level = false;
+        self.reply.push_back((at, Some(level)));
+        for i in 0..20 {
+            level ^= code >> (19 - i) & 1 != 0;
+            let t = at + bit * f64::from(i + 1);
+            self.reply.push_back((t, Some(level)));
+        }
+        self.reply.push_back((at + bit * 21.0, None));
+    }
+
+    /// What the ESC puts on the signal wire.
+    pub fn drive(&self) -> Option<bool> {
+        self.line
+    }
+
+    pub fn next_change(&self) -> Option<Seconds> {
+        self.reply.front().map(|r| r.0)
+    }
+
+    /// A pulse of `w` seconds that ended at `now`.
+    fn servo_pulse(&mut self, now: Seconds, w: Seconds) {
         if !(0.8e-3..=2.2e-3).contains(&w) {
             if w > 50e-6 {
                 self.warning.get_or_insert(format!(
@@ -715,12 +855,14 @@ impl Esc {
             return;
         }
         self.pulse = Some(w);
+        self.dshot = None;
         self.last_pulse = now;
-        let low = w <= THROTTLE_MIN;
+        self.set_throttle(now, ((w - 1e-3) / 1e-3).clamp(0.0, 1.0), w <= THROTTLE_MIN);
+    }
+
+    fn set_throttle(&mut self, now: Seconds, throttle: f64, low: bool) {
         match self.state {
-            EscState::Armed => {
-                self.throttle = ((w - 1e-3) / 1e-3).clamp(0.0, 1.0);
-            }
+            EscState::Armed => self.throttle = throttle,
             _ if low => {
                 if self.low_since.is_none() {
                     self.low_since = Some(now);
@@ -730,21 +872,34 @@ impl Esc {
             _ => {
                 self.low_since = None;
                 if self.state != EscState::ThrottleHigh {
+                    let how = if self.dshot.is_some() {
+                        "0.3 s of the DShot value 0"
+                    } else {
+                        "at least 1 s at minimum throttle (1000 µs)"
+                    };
                     self.warning.get_or_insert(format!(
-                        "ESC: throttle at {:.0} % before arming — it only arms after at least 1 s at minimum throttle (1000 µs)",
-                        ((w - 1e-3) / 1e-3 * 100.0).clamp(0.0, 100.0)
+                        "ESC: throttle at {:.0} % before arming — it only arms after {how}",
+                        throttle * 100.0
                     ));
                 }
                 self.state = EscState::ThrottleHigh;
             }
         }
-        self.advance(now);
     }
 
     /// Bring the state and the motor up to `now`.
     pub fn advance(&mut self, now: Seconds) {
         if now < self.time {
             return;
+        }
+        while self.reply.front().is_some_and(|r| r.0 <= now) {
+            self.line = self.reply.pop_front().and_then(|r| r.1);
+        }
+        if let Some((end, w)) = self.ended {
+            if now - end >= SERVO_GAP {
+                self.ended = None;
+                self.servo_pulse(end, w);
+            }
         }
         // Signal lost during this interval: up to the deadline the motor
         // still runs on the old throttle, after it on none.
@@ -760,7 +915,12 @@ impl Esc {
         match self.state {
             EscState::Arming => {
                 if let Some(t) = self.low_since {
-                    if now - t >= ARM_TIME {
+                    let needed = if self.dshot.is_some() {
+                        DSHOT_ARM_TIME
+                    } else {
+                        ARM_TIME
+                    };
+                    if now - t >= needed {
                         self.state = EscState::Armed;
                         self.throttle = 0.0;
                         self.beep(now);
@@ -1750,6 +1910,62 @@ mod tests {
         let frac = (e.rpm - before) / (11100.0 - before);
         assert!((0.55..0.7).contains(&frac), "{frac}");
         assert!(e.warning.is_none(), "{:?}", e.warning);
+    }
+
+    /// A DShot300 frame from `t`; inverted: the bidirectional kind.
+    fn dshot(e: &mut Esc, t: f64, value: u16, inverted: bool) {
+        let v = value << 1;
+        let sum = (v ^ v >> 4 ^ v >> 8) & 15;
+        let frame = v << 4 | if inverted { !sum & 15 } else { sum };
+        for i in 0..16 {
+            let at = t + f64::from(i) / 300e3;
+            let one = frame >> (15 - i) & 1 != 0;
+            e.edge(at, !inverted);
+            e.edge(at + if one { 0.75 } else { 0.375 } / 300e3, inverted);
+        }
+    }
+
+    #[test]
+    fn esc_takes_dshot_and_answers_the_bidirectional_kind() {
+        for inverted in [false, true] {
+            let mut e = Esc::new(1000.0);
+            e.power(0.0, 12.0);
+            // (Idle High for a while, which is no servo pulse.)
+            e.edge(0.001, inverted);
+            let mut t = 0.0025;
+            while t < 0.5 {
+                dshot(&mut e, t, 0, inverted);
+                e.advance(t + 200e-6);
+                t += 0.0015;
+            }
+            assert_eq!(e.state, EscState::Armed);
+            while t < 3.0 {
+                dshot(&mut e, t, 48 + 400, inverted);
+                e.advance(t + 200e-6);
+                t += 0.0015;
+            }
+            assert!((e.throttle - 400.0 / 1999.0).abs() < 1e-9);
+            assert!((e.rpm - 2401.2).abs() < 1.0, "{}", e.rpm);
+            assert!(e.warning.is_none(), "{:?}", e.warning);
+            dshot(&mut e, t, 48 + 400, inverted);
+            if !inverted {
+                assert!(e.next_change().is_none());
+                continue;
+            }
+            // Read the 21 levels in the middle of each bit.
+            let start = e.next_change().unwrap();
+            let raw = (0..21).fold(0u32, |raw, i| {
+                e.advance(start + (f64::from(i) + 0.5) / 375e3);
+                raw << 1 | u32::from(e.drive().unwrap())
+            });
+            e.advance(start + 60e-6);
+            assert!(e.drive().is_none());
+            // 60e6 / (2401 rpm × 7) = 3570 µs = 446 << 3, checksum 0xf ^ …
+            let gcr = raw ^ raw >> 1;
+            let code = [15, 10, 5, 0].map(|s| gcr >> s & 31);
+            // 0x7be (shift 3, 446): 7 → 0x17, b → 0x0b, e → 0x0e
+            assert_eq!(code[..3], [0x17, 0x0b, 0x0e]);
+        }
     }
 
     #[test]

@@ -64,11 +64,12 @@ export const barControl = (b: Bar): PartControl => ({
   },
 });
 
-export function BarView({ bar, value, unit, held }: { bar: Bar; value: number; unit: string; held: boolean }) {
+/** `name`: the part's control it belongs to. */
+export function BarView({ bar, value, unit, held, name = "value" }: { bar: Bar; value: number; unit: string; held: boolean; name?: string }) {
   const x = (bar.x0 + ((clamp(value, bar.min, bar.max) - bar.min) / (bar.max - bar.min)) * (bar.x1 - bar.x0)) * P;
   const y = bar.y * P;
   return (
-    <g data-drag="value" data-value={value} className={held ? "value-bar held" : "value-bar"}>
+    <g data-drag={name} data-value={value} className={held ? "value-bar held" : "value-bar"}>
       <rect x={(bar.x0 - 0.5) * P} y={y - 0.8 * P} width={(bar.x1 - bar.x0 + 1) * P} height={1.6 * P} fill="transparent" />
       <line x1={bar.x0 * P} y1={y} x2={bar.x1 * P} y2={y} className="bar-track" />
       <line x1={bar.x0 * P} y1={y} x2={x} y2={y} className="bar-fill" />

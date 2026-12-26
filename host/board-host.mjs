@@ -36,6 +36,16 @@ export class BoardHost {
         return next;
     }
 
+    /**
+     * The board has come to `now` without touching the circuit: take the
+     * circuit there, so that what a person does next happens at that time.
+     */
+    reach(now) {
+        if (this.module && now > this.now) {
+            this.advance(now);
+        }
+    }
+
     /** Something outside the program changed: let the pins see it. */
     poke() {
         this.#settle(0);
@@ -72,8 +82,13 @@ export class BoardHost {
 
     uartTx(done, id, pin, baud, byte) {
         this.#tellUarts();
-        this.onUart(done, id, byte);
+        this.onUart(done, id, byte & 0x3ff);
         return this.board.uartTx(done, pin, baud, byte);
+    }
+
+    /** The GPIOs wired to `pin`, as a mask. */
+    netOf(pin) {
+        return this.board.netOf(pin);
     }
 
     pwm(now, pin, hz, duty) {

@@ -148,7 +148,7 @@ class Bench {
   }
   /** The TB6612FNG in the middle of the board, the geared motor below it, and
    * a 5 V supply for the motor on the lower + rail (not the Pico's 3.3 V). */
-  gearMotor() {
+  gearMotor(kind = "motor-n20") {
     this.add("dc", "battery", -8, 13, { voltage: 5 });
     this.wire("dc.+", "bp1", RED, [{ x: -7, y: 19 }]);
     this.wire("dc.-", this.rail("bn", 1), BLACK, [{ x: -4, y: 18 }]);
@@ -157,13 +157,29 @@ class Bench {
     this.wire("j31", this.hole("3V3"), RED, [{ x: 32, y: 16.4 }, { x: 60, y: 16.4 }]);
     this.wire("j37", "bn37", BLACK);
     ["GP6", "GP7", "GP8", "GP9"].forEach((gp, i) => this.toPico(`a${30 + i}`, gp));
-    this.add("motor", "motor-n20", 30, 24);
+    this.add("motor", kind, 30, 24);
     this.up("motor.M1", "j33", 20.6, RED);
     this.up("motor.VCC", "i31", 21.2, BLUE);
     this.up("motor.A", this.hole("GP18"), 22.6, YELLOW);
     this.up("motor.B", this.hole("GP19"), 22, GREEN);
     this.wire("motor.GND", "bn35", BLACK);
     this.up("motor.M2", "j34", 21.6, "#9ca3af");
+  }
+  /** 1 kΩ and a capacitor to GND from column `col` on, into `signal`. */
+  rc(name: string, col: number, signal: string, ohms: string, farads: string) {
+    this.parts.push({ id: `r${name}`, kind: "resistor", x: col - 3, y: ROWS.c, props: { ...PART_BY_KIND.resistor.props, ohms } });
+    this.add(`c${name}`, "capacitor", col - 5, ROWS.d, { farads });
+    this.gnd(`a${col - 6}`, true);
+    this.toPico(`e${col - 4}`, signal);
+  }
+  /** The scope's own test signals: PWM over an RC filter, a UART and I2C-like lines. */
+  scope(ohms: string, farads: string) {
+    this.wire(this.hole("GP0"), this.hole("GP2"), ORANGE, [{ x: 64, y: 3.3 }, { x: 61, y: 3.3 }]);
+    this.toPico(this.hole("GP15"), "GP3");
+    this.toPico(this.hole("GP11"), "GP4");
+    this.toPico(this.hole("GP10"), "GP5");
+    this.wire("b44", "b41", BLUE);
+    this.rc("1", 41, "GP26", ohms, farads);
   }
   knob(col: number) {
     this.plug("knob", "rotary-encoder", "g", col);
@@ -521,10 +537,30 @@ export const CIRCUITS: Record<string, (b: Bench) => void> = {
     b.wire("motor.VCC", "j63", RED, [{ x: 37, y: 34.2 }, { x: 64, y: 34.2 }]);
     b.wire("motor.GND", b.rail("bn", 43), BLACK, [{ x: 38, y: 33.7 }, { x: 44, y: 33.7 }]);
   },
+  scope: (b) => b.scope("1k", "100n"),
+  scope_slow: (b) => b.scope("10k", "1u"),
+  radar: (b) => {
+    b.add("gun", "speed-gun", 19, -28);
+    b.gnd("gun.EN", true);
+    b.gnd("gun.GND", true);
+    b.v3("gun.VCC");
+    b.wire("gun.I", "a17", BLUE, [{ x: 23, y: -14 }, { x: 18, y: -14 }]);
+    b.wire("gun.Q", "a28", YELLOW, [{ x: 24, y: -14 }, { x: 29, y: -14 }]);
+    b.rc("I", 17, "GP26", "1k", "10n");
+    b.rc("Q", 28, "GP27", "1k", "10n");
+    for (let k = 0; k < 16; k++) b.toPico(`gun.${"AB"[k >> 3]}${k % 8}`, `GP${2 + k}`);
+  },
+  line: (b) => {
+    b.gearMotor("conveyor");
+    b.button(16, 14);
+    b.across("motor", { S1: "GP2", S2: "GP3", S3: "GP4", SIG: "GP15" });
+    b.wire("motor.GND2", "bn41", BLACK);
+    b.wire("motor.V+", "bp43", RED);
+  },
   esc: (b) => {
     b.pot(26, 30);
     b.add("dc", "battery", 68, 28, { voltage: 12 });
-    b.add("esc", "esc-bldc", 48, 23);
+    b.add("esc", "esc-bldc", 48, 23, { kv: 2300 });
     b.wire("esc.SIG", b.hole("GP16"), "#f8fafc", [{ x: 49, y: 33 }, { x: 45, y: 33 }]);
     b.wire("esc.GND", b.rail("bn", 46), BLACK, [{ x: 50, y: 33.8 }, { x: 46.5, y: 33.8 }, { x: 46.5, y: 20.6 }]);
     b.wire("dc.+", "esc.BAT+", RED, [{ x: 69, y: 33.8 }, { x: 57, y: 33.8 }]);

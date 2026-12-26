@@ -429,6 +429,8 @@ pub struct DcGear {
     hand: Option<f64>,
     /// The hall sensors have their supply.
     pub powered: bool,
+    /// It drives a conveyor.
+    pub belt: Option<Box<crate::tier12::Belt>>,
 }
 
 impl DcGear {
@@ -444,6 +446,7 @@ impl DcGear {
             load: 0.0,
             hand: None,
             powered: false,
+            belt: None,
         }
     }
 
@@ -455,6 +458,9 @@ impl DcGear {
         self.omega = 0.0;
         self.current = 0.0;
         self.hand = None;
+        if let Some(b) = &mut self.belt {
+            b.rebase();
+        }
     }
 
     /// What the circuit does with the winding from `now` on.
@@ -474,6 +480,11 @@ impl DcGear {
         let to = from + degrees.to_radians() * DC_RATIO;
         self.hand = Some(to);
         self.omega = DC_HAND * (to - self.theta).signum();
+    }
+
+    /// Turns of the wheel so far.
+    pub fn turns(&self) -> f64 {
+        self.theta / DC_RATIO / TAU
     }
 
     /// Speed (rpm) and angle (°) of the wheel.
@@ -502,13 +513,13 @@ impl DcGear {
             return;
         }
         self.time = now;
-        while left > 0.0 {
-            if self.settled() {
-                return;
-            }
+        while left > 0.0 && !self.settled() {
             let dt = left.min(DC_STEP);
             left -= dt;
             self.step(dt);
+        }
+        if let Some(b) = &mut self.belt {
+            b.follow(now, self.theta / DC_RATIO / TAU);
         }
     }
 
@@ -553,7 +564,11 @@ impl DcGear {
 
     /// Hall output 0 (A) or 1 (B): B follows A by a quarter period when
     /// the motor turns forward (current from M1 to M2).
+    /// (2–4: a conveyor's light sensors.)
     pub fn output(&self, index: usize) -> Option<bool> {
+        if index >= 2 {
+            return self.belt.as_ref()?.output(index - 2);
+        }
         let quarter = (self.theta / Self::QUARTER).floor().rem_euclid(4.0) as u8;
         self.powered.then_some(match index {
             0 => quarter < 2,
@@ -564,7 +579,8 @@ impl DcGear {
     /// When the next hall edge comes at the present speed.
     pub fn next_change(&self) -> Option<Seconds> {
         if self.settled() {
-            return None;
+            let arm = self.belt.as_ref().is_some_and(|b| b.moving());
+            return arm.then_some(self.time + 5e-3);
         }
         // While it speeds up from rest, look again soon.
         if !self.powered || self.omega.abs() < 1.0 {

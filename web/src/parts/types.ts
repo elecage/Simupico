@@ -136,12 +136,24 @@ export interface VisualState {
   value?: number;
   /** The robot car (M40). */
   robot?: RobotView;
+  /** A conveyor and what is on it. */
+  belt?: BeltView;
   /** The control (`data-drag`) being operated now. */
   control?: string;
   /** The pressable element held down now (`data-action`). */
   action?: string;
   pressed?: boolean;
   burnt?: boolean;
+}
+
+/** A conveyor (`simupico_circuit::sim::BeltView`): mm the belt has run, the
+ * pusher's angle, front end and length (mm) of each part, parts that left. */
+export interface BeltView {
+  at: number;
+  arm: number;
+  items: [number, number][];
+  passed: number;
+  pushed: number;
 }
 
 /** Where the robot car is and what it senses (`simupico_circuit::sim::RobotView`). */

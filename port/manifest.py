@@ -1,4 +1,5 @@
 freeze("modules")
+freeze("upstream/ports/rp2/modules", "rp2.py")
 include("$(MPY_DIR)/extmod/asyncio")
 require("onewire")
 require("ds18x20")
