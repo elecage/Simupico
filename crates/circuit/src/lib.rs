@@ -15,5 +15,6 @@ pub mod sim;
 pub mod tft;
 pub mod thermocouple;
 pub mod tier10;
+pub mod tier11;
 pub mod tier8;
 pub mod tier9;

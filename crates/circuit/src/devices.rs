@@ -25,12 +25,17 @@ pub trait I2cDevice {
 
 // ------------------------------------------------------------- SSD1306
 
-/// SSD1306 128×64 OLED controller (I2C or 4-wire SPI front end).
+/// SSD1306 128×64 OLED controller (I2C or 4-wire SPI front end), or its
+/// relative SH1106: 132 columns of RAM of which the panel shows the middle
+/// 128, only page addressing (a page's column stops at its end), and a
+/// DC-DC converter that is on by itself.
 #[derive(Debug, Clone)]
 pub struct Ssd1306 {
     pub address: u8,
-    /// Display RAM: 8 pages × 128 columns, bit n of a byte = row page·8+n.
-    pub ram: [[u8; 128]; 8],
+    pub sh1106: bool,
+    /// Display RAM: 8 pages × 128 (SH1106: 132) columns, bit n of a byte =
+    /// row page·8+n.
+    pub ram: [[u8; 132]; 8],
     pub on: bool,
     pub charge_pump: bool,
     pub inverted: bool,
@@ -59,7 +64,8 @@ impl Ssd1306 {
     pub fn new(address: u8) -> Self {
         Self {
             address,
-            ram: [[0; 128]; 8],
+            sh1106: false,
+            ram: [[0; 132]; 8],
             on: false,
             charge_pump: false,
             inverted: false,
@@ -82,6 +88,22 @@ impl Ssd1306 {
         }
     }
 
+    /// The same with an SH1106 (1.3" modules).
+    pub fn sh1106(address: u8) -> Self {
+        Self {
+            sh1106: true,
+            ..Self::new(address)
+        }
+    }
+
+    /// The same controller after a reset.
+    pub fn fresh(&self) -> Self {
+        Self {
+            sh1106: self.sh1106,
+            ..Self::new(self.address)
+        }
+    }
+
     /// One command byte (or an argument of the command in progress).
     pub fn command(&mut self, b: u8) {
         if self.args_left > 0 {
@@ -94,6 +116,11 @@ impl Ssd1306 {
         }
         self.dirty = true;
         let args = match b {
+            // The SH1106 takes the SSD1306's addressing, charge pump and
+            // scroll commands and their arguments one by one.
+            _ if self.sh1106 => {
+                matches!(b, 0x81 | 0xA8 | 0xAD | 0xD3 | 0xD5 | 0xD9..=0xDB) as usize
+            }
             0x81 | 0x20 | 0xA8 | 0xD3 | 0xD5 | 0xD9 | 0xDA | 0xDB | 0x8D | 0xA3 => 1,
             0x21 | 0x22 => 2,
             0x26 | 0x27 => 6,
@@ -145,6 +172,13 @@ impl Ssd1306 {
     /// One byte of display data at the current address.
     pub fn data(&mut self, b: u8) {
         self.dirty = true;
+        if self.sh1106 {
+            if let Some(cell) = self.ram[(self.page & 7) as usize].get_mut(self.col as usize) {
+                *cell = b;
+                self.col += 1;
+            }
+            return;
+        }
         self.ram[(self.page & 7) as usize][(self.col & 0x7F) as usize] = b;
         match self.addressing {
             0 => {
@@ -183,7 +217,7 @@ impl Ssd1306 {
     /// Whether anything is visible: display on with its charge pump
     /// (modules have no external VCC).
     pub fn lit(&self) -> bool {
-        self.on && self.charge_pump
+        self.on && (self.charge_pump || self.sh1106)
     }
 
     /// The screen as 64 rows × 128 columns, row-major, MSB first
@@ -202,6 +236,7 @@ impl Ssd1306 {
             let line = (row + self.start_line as usize) % 64;
             for x in 0..128usize {
                 let seg = if self.seg_remap { x } else { 127 - x };
+                let seg = if self.sh1106 { seg + 2 } else { seg };
                 let mut px = self.ram[line / 8][seg] >> (line % 8) & 1 != 0;
                 if self.entire_on {
                     px = true;
@@ -1885,9 +1920,47 @@ pub struct Mpu6050 {
     expect_pointer: bool,
     /// ACCEL_XOUT_H … GYRO_ZOUT_L, sampled when a read starts.
     sample: [u8; 14],
+    /// A real sensor's zero errors and noise.
+    pub noisy: bool,
+    /// The hand moves the board: which way, and since when.
+    motion: Option<(Motion, Seconds)>,
+    /// Which time it moves (no two are quite alike).
+    moves: i64,
+    /// FIFO, when the next sample goes in, and an overflow not yet read.
+    fifo: VecDeque<u8>,
+    fifo_next: Seconds,
+    overflow: bool,
+}
+
+/// How a hand moves the board (the gestures of the book).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Motion {
+    LeftRight,
+    UpDown,
+    Circle,
+}
+
+impl Motion {
+    pub fn named(name: &str) -> Option<Self> {
+        match name {
+            "leftright" => Some(Self::LeftRight),
+            "updown" => Some(Self::UpDown),
+            "circle" => Some(Self::Circle),
+            _ => None,
+        }
+    }
 }
 
 impl Mpu6050 {
+    pub const FIFO_EN: u8 = 0x23;
+    pub const INT_STATUS: u8 = 0x3A;
+    pub const USER_CTRL: u8 = 0x6A;
+    pub const FIFO_COUNT_H: u8 = 0x72;
+    pub const FIFO_COUNT_L: u8 = 0x73;
+    pub const FIFO_R_W: u8 = 0x74;
+    pub const FIFO_SIZE: usize = 1024;
+    /// One movement by hand (s).
+    pub const MOTION_TIME: Seconds = 1.6;
     pub const WHO_AM_I: u8 = 0x75;
     pub const PWR_MGMT_1: u8 = 0x6B;
     pub const SMPLRT_DIV: u8 = 0x19;
@@ -1909,6 +1982,12 @@ impl Mpu6050 {
             pointer: 0,
             expect_pointer: true,
             sample: [0; 14],
+            noisy: false,
+            motion: None,
+            moves: 0,
+            fifo: VecDeque::new(),
+            fifo_next: 0.0,
+            overflow: false,
         };
         s.reset_registers();
         s
@@ -1919,6 +1998,95 @@ impl Mpu6050 {
         self.regs = [0; 0x80];
         self.regs[Self::PWR_MGMT_1 as usize] = 0x40;
         self.regs[Self::WHO_AM_I as usize] = 0x68;
+        self.fifo.clear();
+        self.overflow = false;
+    }
+
+    /// A hand moves the board from `now` on.
+    pub fn moves(&mut self, now: Seconds, motion: Motion) {
+        self.motion = Some((motion, now));
+        self.moves += 1;
+    }
+
+    /// Acceleration (g) and rotation (°/s) of the movement at `now`.
+    fn moving(&self, now: Seconds) -> ([f64; 3], [f64; 3]) {
+        let still = ([0.0; 3], [0.0; 3]);
+        let Some((motion, since)) = self.motion else {
+            return still;
+        };
+        let t = now - since;
+        if !(0.0..Self::MOTION_TIME).contains(&t) {
+            return still;
+        }
+        let vary = |k: u64| crate::tier11::hash01(self.moves, k);
+        // Starts and ends at rest.
+        let ease = (std::f64::consts::PI * t / Self::MOTION_TIME)
+            .sin()
+            .powf(0.6);
+        // Hz, and metres to each side.
+        let (hz, reach) = match motion {
+            Motion::Circle => (0.95 + 0.3 * vary(1), 0.09 + 0.03 * vary(2)),
+            _ => (1.5 + 0.4 * vary(1), 0.08 + 0.04 * vary(2)),
+        };
+        let w = std::f64::consts::TAU * hz;
+        let a = reach * w * w / 9.81 * ease;
+        let (s, c) = (w * t).sin_cos();
+        // The wrist never keeps quite level.
+        let tilt = 18.0 * ease;
+        let (accel, gyro) = match motion {
+            Motion::LeftRight => ([a * s, 0.1 * a * c, 0.08 * a * s], [0.2, 1.0, 0.5]),
+            Motion::UpDown => ([0.08 * a * c, 0.1 * a * s, a * s], [1.0, 0.3, 0.1]),
+            Motion::Circle => ([a * s, 0.12 * a * c, a * c], [0.6, 1.2, 0.4]),
+        };
+        (
+            accel,
+            [gyro[0] * c, gyro[1] * s, gyro[2] * c].map(|x| x * tilt),
+        )
+    }
+
+    /// Sample rate (Hz) of the registers and the FIFO.
+    fn rate(&self) -> f64 {
+        let dlpf = self.regs[Self::CONFIG as usize] & 7;
+        let base = if dlpf == 0 || dlpf == 7 {
+            8000.0
+        } else {
+            1000.0
+        };
+        base / (1.0 + self.regs[Self::SMPLRT_DIV as usize] as f64)
+    }
+
+    /// Put the samples due by `now` into the FIFO.
+    fn fill(&mut self, now: Seconds) {
+        let what = self.regs[Self::FIFO_EN as usize];
+        let on = self.regs[Self::USER_CTRL as usize] & 0x40 != 0;
+        if !on || what & 0xF8 == 0 || self.asleep() {
+            self.fifo_next = now;
+            return;
+        }
+        let period = 1.0 / self.rate();
+        // More than fits in is lost anyway.
+        let late = now - self.fifo_next - Self::FIFO_SIZE as f64 * period;
+        if late > 0.0 {
+            self.fifo_next += (late / period).floor() * period;
+        }
+        while self.fifo_next <= now {
+            let d = self.data(self.fifo_next);
+            let mut put = |bit: u8, from: usize, n: usize| {
+                if what & bit != 0 {
+                    self.fifo.extend(&d[from..from + n]);
+                }
+            };
+            put(0x08, 0, 6);
+            put(0x80, 6, 2);
+            put(0x40, 8, 2);
+            put(0x20, 10, 2);
+            put(0x10, 12, 2);
+            while self.fifo.len() > Self::FIFO_SIZE {
+                self.fifo.pop_front();
+                self.overflow = true;
+            }
+            self.fifo_next += period;
+        }
     }
 
     pub fn asleep(&self) -> bool {
@@ -1943,24 +2111,36 @@ impl Mpu6050 {
         [131.0, 65.5, 32.8, 16.4][(self.regs[Self::GYRO_CONFIG as usize] >> 3 & 3) as usize]
     }
 
-    /// The 14 data bytes (big-endian int16): accel X/Y/Z, temperature,
-    /// gyro X/Y/Z; all 0 while asleep.
-    pub fn data(&self) -> [u8; 14] {
+    /// The 14 data bytes at `now` (big-endian int16): accel X/Y/Z,
+    /// temperature, gyro X/Y/Z; all 0 while asleep.
+    pub fn data(&self, now: Seconds) -> [u8; 14] {
         let mut out = [0u8; 14];
         if self.asleep() {
             return out;
         }
         let raw = |v: f64| v.round().clamp(-32768.0, 32767.0) as i16;
-        let a = self.accel_g();
+        let (moved, turned) = self.moving(now);
+        let mut a = self.accel_g();
+        let mut w = self.gyro;
+        let n = (now * 8000.0).floor() as i64;
+        for k in 0..3 {
+            a[k] += moved[k];
+            w[k] += turned[k];
+            if self.noisy {
+                let seed = k as u64;
+                a[k] += [0.018, -0.012, 0.027][k] + 0.004 * crate::tier11::bell(n, seed);
+                w[k] += [-1.62, 0.94, 0.37][k] + 0.06 * crate::tier11::bell(n, seed + 3);
+            }
+        }
         let words = [
             raw(a[0] * self.accel_scale()),
             raw(a[1] * self.accel_scale()),
             raw(a[2] * self.accel_scale()),
             // Datasheet: °C = raw / 340 + 36.53.
             raw((self.temp - 36.53) * 340.0),
-            raw(self.gyro[0] * self.gyro_scale()),
-            raw(self.gyro[1] * self.gyro_scale()),
-            raw(self.gyro[2] * self.gyro_scale()),
+            raw(w[0] * self.gyro_scale()),
+            raw(w[1] * self.gyro_scale()),
+            raw(w[2] * self.gyro_scale()),
         ];
         for (i, w) in words.iter().enumerate() {
             out[2 * i..2 * i + 2].copy_from_slice(&w.to_be_bytes());
@@ -1972,6 +2152,13 @@ impl Mpu6050 {
         match r {
             Self::WHO_AM_I => {} // read-only
             Self::PWR_MGMT_1 if v & 0x80 != 0 => self.reset_registers(),
+            // Bit 2 empties the FIFO and clears itself.
+            Self::USER_CTRL => {
+                if v & 0x04 != 0 {
+                    self.fifo.clear();
+                }
+                self.regs[r as usize] = v & !0x07;
+            }
             _ => self.regs[r as usize & 0x7F] = v,
         }
     }
@@ -1981,10 +2168,11 @@ impl I2cDevice for Mpu6050 {
     fn address(&self) -> u8 {
         self.address
     }
-    fn start(&mut self, read: bool, _now: Seconds) {
+    fn start(&mut self, read: bool, now: Seconds) {
         self.expect_pointer = !read;
+        self.fill(now);
         if read {
-            self.sample = self.data();
+            self.sample = self.data(now);
         }
     }
     fn write(&mut self, b: u8, _now: Seconds) -> bool {
@@ -1999,11 +2187,19 @@ impl I2cDevice for Mpu6050 {
     }
     fn read(&mut self, _now: Seconds) -> u8 {
         let r = self.pointer;
+        if r == Self::FIFO_R_W {
+            // The pointer stays: a burst empties the FIFO.
+            return self.fifo.pop_front().unwrap_or(0xFF);
+        }
         self.pointer = (r + 1) & 0x7F;
         match r {
             Self::ACCEL_XOUT_H..=Self::GYRO_ZOUT_L => {
                 self.sample[(r - Self::ACCEL_XOUT_H) as usize]
             }
+            Self::FIFO_COUNT_H => (self.fifo.len() >> 8) as u8,
+            Self::FIFO_COUNT_L => self.fifo.len() as u8,
+            // Data ready, and FIFO overflow until read.
+            Self::INT_STATUS => 0x01 | (std::mem::take(&mut self.overflow) as u8) << 4,
             _ => self.regs[r as usize],
         }
     }
@@ -2542,6 +2738,12 @@ pub enum Device {
     Gear(GearMotor),
     Process(Process),
     Robot(Box<Robot>),
+    /// Parts of the book: thermometers, GPS, geared motor, biosignals.
+    Sht(crate::tier11::Sht31),
+    Mlx(crate::tier11::Mlx90614),
+    Gps(Box<crate::tier11::Gps>),
+    Dc(crate::tier11::DcGear),
+    Bio(crate::tier11::BioSignal),
 }
 
 impl Device {
@@ -2558,6 +2760,8 @@ impl Device {
             Device::Meter(d) => Some(d),
             Device::Eeprom(d) => Some(d.as_mut()),
             Device::Pwm(d) => Some(d.as_mut()),
+            Device::Sht(d) => Some(d),
+            Device::Mlx(d) => Some(d),
             _ => None,
         }
     }
@@ -2580,6 +2784,8 @@ impl Device {
             Device::Scale(x) => x.advance(now),
             Device::Gear(x) => x.advance(now),
             Device::Robot(x) => x.advance(now),
+            Device::Dc(x) => x.advance(now),
+            Device::Bio(x) => x.advance(now),
             _ => {}
         }
     }
@@ -2608,6 +2814,17 @@ impl Device {
             Device::Gear(x) => x.output(index),
             Device::Robot(x) => x.output(index),
             Device::Tc(t) => t.drive(index),
+            Device::Dc(x) => x.output(index),
+            // The GPS's TX idles high.
+            Device::Gps(g) => g.powered.then_some(true),
+            // LO+ and LO− are high while an electrode is off.
+            Device::Bio(x) => x.powered.then_some(matches!(
+                x.bio,
+                crate::tier11::Bio::Ecg {
+                    attached: false,
+                    ..
+                }
+            )),
             // INT: push-pull, low while an enabled interrupt is pending.
             Device::Can(c) => c.powered.then_some(!c.int_active()),
             // STATE (0) is high while a phone is connected; TXD (1) idles high.
@@ -2636,6 +2853,8 @@ impl Device {
             Device::Gear(x) => x.next(),
             Device::Process(x) => x.next(),
             Device::Robot(x) => x.next(),
+            Device::Dc(x) => x.next_change(),
+            Device::Gps(x) => x.next_change(),
             _ => None,
         }
     }
@@ -2652,6 +2871,8 @@ impl Device {
             Device::Meter(d) => d.address,
             Device::Eeprom(d) => d.address,
             Device::Pwm(d) => d.address,
+            Device::Sht(d) => d.address,
+            Device::Mlx(d) => d.address,
             _ => 0,
         }
     }
@@ -3630,5 +3851,80 @@ mod tests {
         assert!((rest[1] - rest[0] - 9.0).abs() < 1e-6);
         assert!((rest[2] - rest[1] - 2.25).abs() < 1e-6);
         assert_eq!(r.last, Some((0x1C, true)));
+    }
+
+    #[test]
+    fn mpu6050_fifo_collects_at_its_own_rate_and_overflows() {
+        let mut m = Mpu6050::new(0x68);
+        let set = |m: &mut Mpu6050, r: u8, v: u8, t: f64| {
+            m.start(false, t);
+            m.write(r, t);
+            m.write(v, t);
+        };
+        let get = |m: &mut Mpu6050, r: u8, n: usize, t: f64| -> Vec<u8> {
+            m.start(false, t);
+            m.write(r, t);
+            m.start(true, t);
+            (0..n).map(|_| m.read(t)).collect()
+        };
+        set(&mut m, Mpu6050::PWR_MGMT_1, 1, 0.0);
+        set(&mut m, Mpu6050::SMPLRT_DIV, 7, 0.0);
+        set(&mut m, Mpu6050::FIFO_EN, 0x08, 0.0);
+        set(&mut m, Mpu6050::USER_CTRL, 0x44, 0.0);
+        // 1 kHz of three words.
+        let c = get(&mut m, Mpu6050::FIFO_COUNT_H, 2, 0.0995);
+        assert_eq!(u16::from_be_bytes([c[0], c[1]]), 600);
+        let b = get(&mut m, Mpu6050::FIFO_R_W, 6, 0.0995);
+        assert_eq!(b, [0, 0, 0, 0, 0x40, 0]);
+        assert_eq!(get(&mut m, Mpu6050::INT_STATUS, 1, 0.1)[0] & 0x10, 0);
+        let c = get(&mut m, Mpu6050::FIFO_COUNT_H, 2, 0.5);
+        assert_eq!(u16::from_be_bytes([c[0], c[1]]), 1024);
+        assert_ne!(get(&mut m, Mpu6050::INT_STATUS, 1, 0.5)[0] & 0x10, 0);
+        assert_eq!(get(&mut m, Mpu6050::INT_STATUS, 1, 0.5)[0] & 0x10, 0);
+        set(&mut m, Mpu6050::USER_CTRL, 0x44, 0.5);
+        assert_eq!(get(&mut m, Mpu6050::FIFO_COUNT_H, 2, 0.5), [0, 0]);
+    }
+
+    #[test]
+    fn a_hand_moves_the_mpu6050_the_way_it_is_told() {
+        let swing = |motion| {
+            let mut m = Mpu6050::new(0x68);
+            m.regs[Mpu6050::PWR_MGMT_1 as usize] = 0;
+            m.moves(1.0, motion);
+            let mut hi = [f64::MIN; 3];
+            let mut lo = [f64::MAX; 3];
+            for k in 0..200 {
+                let d = m.data(1.0 + k as f64 * 0.01);
+                for i in 0..3 {
+                    let g = i16::from_be_bytes([d[2 * i], d[2 * i + 1]]) as f64 / 16384.0;
+                    hi[i] = hi[i].max(g);
+                    lo[i] = lo[i].min(g);
+                }
+            }
+            [0, 1, 2].map(|i| hi[i] - lo[i])
+        };
+        let [x, _, z] = swing(Motion::LeftRight);
+        assert!(x > 1.0 && z < 0.4, "{x} {z}");
+        let [x, _, z] = swing(Motion::UpDown);
+        assert!(z > 1.0 && x < 0.4, "{x} {z}");
+        let [x, y, z] = swing(Motion::Circle);
+        assert!(x > 0.4 && z > 0.4 && y < 0.3, "{x} {y} {z}");
+    }
+
+    #[test]
+    fn sh1106_shows_columns_2_to_129_and_ignores_ssd1306_addressing() {
+        let mut o = Ssd1306::sh1106(0x3C);
+        for c in [0xAF, 0xA1, 0xC8, 0xB0, 0x02, 0x10] {
+            o.command(c);
+        }
+        o.data(0x01);
+        assert!(o.lit(), "its converter is on by itself");
+        assert_eq!(o.screen()[0], 0x80, "column 2 is the first one seen");
+        // The end of the page stops the column.
+        for _ in 0..200 {
+            o.data(0xFF);
+        }
+        assert_eq!(o.ram[0][0], 0);
+        assert_eq!(o.ram[1][2], 0);
     }
 }

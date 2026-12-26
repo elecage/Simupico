@@ -1000,6 +1000,34 @@ impl PhaseBridge {
         shoot
     }
 
+    /// The inputs of three half bridges that make their own dead time:
+    /// `Some(level)` while enabled.
+    pub fn half_bridges(&mut self, now: Seconds, levels: [Option<bool>; 3]) {
+        let dt = (now - self.since).max(0.0);
+        self.since = self.since.max(now);
+        for (k, level) in levels.into_iter().enumerate() {
+            for (s, on) in [level == Some(true), level == Some(false)]
+                .into_iter()
+                .enumerate()
+            {
+                if self.meters[k][s].level {
+                    self.acc[k][s] += dt;
+                }
+                self.meters[k][s].set(now, on);
+            }
+        }
+    }
+
+    /// Look at inputs that have not changed (`half`: of half bridges).
+    pub fn look(&mut self, now: Seconds, half: bool) -> [bool; 3] {
+        let levels = self.levels();
+        if half {
+            self.half_bridges(now, levels.map(|(h, l)| (h != l).then_some(h)));
+            return [false; 3];
+        }
+        self.inputs(now, levels)
+    }
+
     /// What each phase does at `now`: the switches' duties averaged,
     /// static levels as they are. Both switches on: the module turns the
     /// phase off.

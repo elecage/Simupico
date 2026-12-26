@@ -285,6 +285,7 @@ impl Board {
         if scl < 0 || sda < 0 {
             return I2C_TIMEOUT;
         }
+        self.circuit.i2c_clock(hz);
         let (scl, sda) = (split(scl as usize), split(sda as usize));
         let byte_ns = 9e9 / hz.max(1.0);
         let mut t = now;
@@ -533,6 +534,7 @@ impl Board {
             self.now = self.now.max(t);
             self.step_pwm(t);
             self.solve();
+            self.module_bytes();
             // An event the circuit does not get rid of must not hold time.
             if own <= t && self.circuit_next() <= t {
                 break;
@@ -540,6 +542,36 @@ impl Board {
         }
         self.now = self.now.max(now);
         self.step_pwm(self.now);
+        self.module_bytes();
+    }
+
+    /// Put what a UART module (a GPS) starts to send on its way to the
+    /// UART its TX is wired to.
+    fn module_bytes(&mut self) {
+        if self.uart_links.is_empty() {
+            return;
+        }
+        for (part, start, baud, bytes) in self.circuit.take_uart_bursts(at(self.now)) {
+            let Some(link) = self.uart_links.iter().find(|l| l.id == part) else {
+                continue;
+            };
+            let frame = 10e9 / f64::from(baud);
+            for (id, &(rx, rx_baud)) in self.uart_rx.iter().enumerate() {
+                if rx < 0 || !link.txd.contains(&split(rx as usize)) {
+                    continue;
+                }
+                for (k, &b) in bytes.iter().enumerate() {
+                    if let Some(data) = uart::resample(b, baud, rx_baud) {
+                        let done = start * 1e9 + frame * (k + 1) as f64;
+                        self.to_uart.push_back((done, id as u8, data));
+                    }
+                }
+            }
+            // Other bytes may be on their way already.
+            self.to_uart
+                .make_contiguous()
+                .sort_by(|a, b| a.0.total_cmp(&b.0));
+        }
     }
 
     fn step_pwm(&mut self, time: f64) {

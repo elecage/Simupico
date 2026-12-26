@@ -1,5 +1,6 @@
 //! Colour SPI TFT displays (M35): the Sitronix ST7735S (1.8" 128×160
-//! modules) and the Ilitek ILI9341 (2.4"/2.8" 240×320 modules).
+//! modules) and ST7789 (1.3" 240×240 IPS modules) and the Ilitek ILI9341
+//! (2.4"/2.8" 240×320 modules).
 //!
 //! Both controllers speak the same MIPI DCS command set over a 4-wire
 //! serial interface: CSX low selects the chip, SDA is sampled on SCL
@@ -49,6 +50,7 @@ use crate::devices::Seconds;
 pub enum TftModel {
     St7735s,
     Ili9341,
+    St7789,
 }
 
 /// How the panel's pixels sit relative to the controller's memory, seen
@@ -77,6 +79,8 @@ pub struct TftConfig {
     /// The panel's colour filters are in B, G, R order (MADCTL BGR = 1
     /// shows the colours right).
     pub panel_bgr: bool,
+    /// An IPS panel: shows the colours right with INVON.
+    pub ips: bool,
 }
 
 impl TftConfig {
@@ -95,6 +99,7 @@ impl TftConfig {
             off_y: 0,
             mount: Mount::Rotate180,
             panel_bgr: false,
+            ips: false,
         };
         match tab {
             "red" => TftConfig {
@@ -125,6 +130,24 @@ impl TftConfig {
             off_y: 0,
             mount: Mount::MirrorX,
             panel_bgr: true,
+            ips: false,
+        }
+    }
+
+    /// A 1.3"/1.54" ST7789 module: 240×240 IPS panel at the start of the
+    /// 240×320 memory.
+    pub fn st7789() -> Self {
+        TftConfig {
+            model: TftModel::St7789,
+            mem_w: 240,
+            mem_h: 320,
+            panel_w: 240,
+            panel_h: 240,
+            off_x: 0,
+            off_y: 0,
+            mount: Mount::Normal,
+            panel_bgr: false,
+            ips: true,
         }
     }
 
@@ -132,6 +155,7 @@ impl TftConfig {
         match self.model {
             TftModel::St7735s => "ST7735S",
             TftModel::Ili9341 => "ILI9341",
+            TftModel::St7789 => "ST7789",
         }
     }
 }
@@ -281,7 +305,7 @@ impl Tft {
         self.madctl = 0;
         self.colmod = match self.cfg.model {
             TftModel::St7735s => 0x06,
-            TftModel::Ili9341 => 0x66,
+            TftModel::Ili9341 | TftModel::St7789 => 0x66,
         };
         self.xs = 0;
         self.ys = 0;
@@ -607,7 +631,7 @@ impl Tft {
             (0x3A, 1) => {
                 let fmt = b & 7;
                 let ok = match self.cfg.model {
-                    TftModel::St7735s => matches!(fmt, 3 | 5 | 6),
+                    TftModel::St7735s | TftModel::St7789 => matches!(fmt, 3 | 5 | 6),
                     TftModel::Ili9341 => matches!(fmt, 5 | 6),
                 };
                 if ok {
@@ -733,7 +757,7 @@ impl Tft {
             Mount::Rotate180 => (c.panel_w - 1 - sx, c.panel_h - 1 - sy),
         };
         let mut v = self.mem_at(px + c.off_x, py + c.off_y);
-        if self.inverted {
+        if self.inverted != c.ips {
             v ^= 0x3FFFF;
         }
         let (mut r, g, mut b) = (v >> 12 & 0x3F, v >> 6 & 0x3F, v & 0x3F);
@@ -1281,5 +1305,22 @@ mod sim_tests {
         set(&mut s, 0, &[RES, LED], &[CS]);
         let v = s.end_frame(10, 1e-6);
         assert!(v.iter().find(|v| v.id == "tft").unwrap().unpowered);
+    }
+
+    #[test]
+    fn st7789_without_cs_shows_true_colours_when_inverted() {
+        let mut t = crate::tft::Tft::new(crate::tft::TftConfig::st7789());
+        t.power_on(-1.0);
+        for c in [0x21, 0x29] {
+            t.byte(1.0, false, c);
+        }
+        t.byte(1.0, false, 0x11);
+        t.byte(1.2, false, 0x3A);
+        t.byte(1.2, true, 0x55);
+        t.byte(1.2, false, 0x2C);
+        t.byte(1.2, true, 0xF8);
+        t.byte(1.2, true, 0x00);
+        assert_eq!(t.screen_rgb(0, 0), [255, 0, 0]);
+        assert_eq!(t.screen565().len(), 240 * 240 * 2);
     }
 }

@@ -32,7 +32,7 @@ use std::rc::Rc;
 
 use crate::devices::{
     ds18b20_rom, Aht20, CharLcd, Device, Dht, Ds18b20, Ds3231, Encoder, Hc05, IrRemote, Max7219,
-    Mpu6050, NeoPixel, Relay, SdCard, Sonar, Ssd1306,
+    Motion, Mpu6050, NeoPixel, Relay, SdCard, Sonar, Ssd1306,
 };
 
 use crate::tft::{Tft, TftConfig};
@@ -41,6 +41,7 @@ use crate::tier10::{
     soil_volts, Bh1750, Eeprom, GearMotor, Hx711, Ina219, Pca9685, Process, ProcessKind, Robot,
     HX711_VMIN, INA219_SHUNT, RIG_VMIN,
 };
+use crate::tier11::{tb6612_outputs, Bio, BioSignal, DcGear, Gps, Mlx90614, Sht31, DC_R};
 use crate::tier8::{Bmp280, Hc595, Pir, Tm1637, PIR_VMIN};
 use crate::tier9::{
     l298n_bridge, BipolarStepper, CoilDrive, Esc, EscState, HallBldc, PhaseBridge, PhaseDrive,
@@ -438,6 +439,10 @@ enum VisualKind {
     Switch,
     /// Channels: 0 = signal, 1 = supply present.
     Servo,
+    /// Continuous rotation servo with its stop pulse (µs); channels as above.
+    ServoSpin {
+        stop: i32,
+    },
     /// Channels: 0 = IA, 1 = IB, 2 = supply present.
     Motor,
     /// Channel 0 = supply present.
@@ -463,6 +468,8 @@ struct VisualSlot {
     /// Servo: start of the pulse being measured, last pulse width (cycles).
     pulse_start: Option<Cycles>,
     pulse: Option<Cycles>,
+    /// Continuous servo: seconds without a pulse.
+    quiet: f64,
     /// Servo horn / motor shaft angle (°), servo target, motor speed (rpm).
     angle: f64,
     target: f64,
@@ -579,6 +586,12 @@ pub struct CircuitSim {
     esc_parts: Vec<EscPart>,
     bldc_parts: Vec<BldcPart>,
     phase_bridges: Vec<PhaseBridgePart>,
+    /// Geared DC motors, TB6612FNG drivers and biosignal modules.
+    dc_parts: Vec<DcPart>,
+    tb_parts: Vec<TbPart>,
+    bio_parts: Vec<BioPart>,
+    /// Clock of the I2C controller in use (0: not known).
+    i2c_hz: f64,
     /// What each 3-phase bridge does with its outputs, and its supply.
     phase_out: HashMap<String, ([PhaseDrive; 3], f64)>,
     /// M23: what each 3-phase bridge saw on its inputs (PWM duties,
@@ -830,12 +843,55 @@ struct PhaseBridgePart {
     id: String,
     inh: [usize; 3],
     inl: [usize; 3],
+    /// One input per phase (`inh`); `inl` is the common enable (DRV8313).
+    enable: bool,
     pvdd: usize,
     gnd: usize,
     out: [usize; 3],
     /// First of its three output switches (OUTA–OUTC) in the legs.
     legs: usize,
 }
+
+/// A geared DC motor: its hall sensors' supply and its winding.
+#[derive(Debug, Clone)]
+struct DcPart {
+    id: String,
+    vcc: usize,
+    gnd: usize,
+    input: usize,
+}
+
+/// A TB6612FNG module: per channel IN1, IN2, PWM.
+#[derive(Debug, Clone)]
+struct TbPart {
+    id: String,
+    vm: usize,
+    vcc: usize,
+    gnd: usize,
+    inp: [[usize; 3]; 2],
+    stby: usize,
+    /// First of its output switches AO1, AO2, BO1, BO2.
+    legs: usize,
+}
+
+/// A biosignal module: its output is winding input `input`.
+#[derive(Debug, Clone)]
+struct BioPart {
+    id: String,
+    vcc: usize,
+    gnd: usize,
+    /// Low puts it to sleep (AD8232 SDN).
+    shutdown: Option<usize>,
+    input: usize,
+}
+
+/// TB6612FNG: on resistance of a switch, lowest VM and VCC.
+const TB6612_R_ON: f64 = 0.25;
+const TB6612_VM_MIN: f64 = 2.5;
+const TB6612_VCC_MIN: f64 = 2.7;
+const DRV8313_R_ON: f64 = 0.24;
+const GPS_VMIN: f64 = 2.7;
+const BIO_VMIN: f64 = 2.0;
 
 /// Lowest supply of the hall sensors and of the 3-phase bridge.
 const HALL_VMIN: f64 = 3.0;
@@ -1012,6 +1068,10 @@ impl CircuitSim {
             esc_parts: Vec::new(),
             bldc_parts: Vec::new(),
             phase_bridges: Vec::new(),
+            dc_parts: Vec::new(),
+            tb_parts: Vec::new(),
+            bio_parts: Vec::new(),
+            i2c_hz: 0.0,
             phase_out: HashMap::new(),
             windings: Vec::new(),
             legs: Vec::new(),
@@ -1043,13 +1103,14 @@ impl CircuitSim {
 
     /// Restart the time base (the machine was powered up again at `time`).
     pub fn reset_time(&mut self, time: Cycles) {
+        let wall_clock = self.wall_clock;
         // Clock chips run on their backup battery across the power cycle;
         // simulated time starts again from 0 s.
         let elapsed = self.seconds_at(self.last_time);
         for d in self.devices.values_mut() {
             match d {
                 Device::Rtc(r) => r.epoch_at_zero += elapsed,
-                Device::Oled(o) => **o = Ssd1306::new(o.address),
+                Device::Oled(o) => **o = o.fresh(),
                 Device::Aht(a) => *a = Aht20::new(a.temp, a.humidity),
                 Device::Sd(sd) => sd.power_cycle(),
                 Device::Dht(d) => *d = Dht::new(d.dht22, d.temp, d.humidity),
@@ -1066,6 +1127,7 @@ impl CircuitSim {
                     let mut fresh = Mpu6050::new(m.address);
                     (fresh.roll, fresh.pitch) = (m.roll, m.pitch);
                     (fresh.gyro, fresh.temp) = (m.gyro, m.temp);
+                    fresh.noisy = m.noisy;
                     **m = fresh;
                 }
                 Device::Matrix(m) => *m = Max7219::new(m.count),
@@ -1095,6 +1157,12 @@ impl CircuitSim {
                 Device::Gear(x) => x.rebase(),
                 Device::Process(x) => x.restart(),
                 Device::Robot(x) => x.restart(),
+                Device::Sht(x) => *x = Sht31::new(x.address, x.temp, x.humidity),
+                // (It only holds what it sees; a transfer starts afresh.)
+                Device::Mlx(_) => {}
+                Device::Gps(g) => **g = g.fresh(wall_clock),
+                Device::Dc(m) => m.rebase(),
+                Device::Bio(b) => b.rebase(),
             }
         }
         self.can.reset_time();
@@ -1180,6 +1248,13 @@ impl CircuitSim {
             .wire_parts
             .iter()
             .any(|w| w.id == id && self.node_voltage(w.vcc) - self.node_voltage(w.gnd) >= w.vmin);
+        if let Some(Device::Imu(m)) = self.devices.get_mut(id) {
+            // Not a remote: a hand that moves the sensor.
+            if let Some(motion) = Motion::named(key).filter(|_| pressed) {
+                m.moves(now, motion);
+            }
+            return;
+        }
         let Some(Device::Ir(r)) = self.devices.get_mut(id) else {
             return;
         };
@@ -1337,6 +1412,9 @@ impl CircuitSim {
         let mut esc_parts: Vec<EscPart> = Vec::new();
         let mut bldc_parts: Vec<BldcPart> = Vec::new();
         let mut phase_bridges: Vec<PhaseBridgePart> = Vec::new();
+        let mut dc_parts: Vec<DcPart> = Vec::new();
+        let mut tb_parts: Vec<TbPart> = Vec::new();
+        let mut bio_parts: Vec<BioPart> = Vec::new();
         // M28: windings and driver output switches, numbered as they come.
         let mut windings: Vec<WindingInfo> = Vec::new();
         let mut n_legs = 0usize;
@@ -1354,6 +1432,7 @@ impl CircuitSim {
                 last_rise: 0,
                 pulse_start: None,
                 pulse: None,
+                quiet: 0.0,
                 angle: if kind == VisualKind::Stepper {
                     0.0
                 } else {
@@ -1618,8 +1697,18 @@ impl CircuitSim {
                         visual: vis,
                     });
                 }
-                "servo" => {
-                    let vis = add_visual(&p.id, VisualKind::Servo, 2);
+                "servo" | "servo-360" => {
+                    let vis = add_visual(
+                        &p.id,
+                        if p.kind == "servo" {
+                            VisualKind::Servo
+                        } else {
+                            VisualKind::ServoSpin {
+                                stop: prop_f64(p, "stop", 1500.0) as i32,
+                            }
+                        },
+                        2,
+                    );
                     let gnd = node(PinRef::new(&p.id, "GND"), &mut map);
                     elements.push(Element::Sense {
                         a: node(PinRef::new(&p.id, "SIG"), &mut map),
@@ -2196,6 +2285,268 @@ impl CircuitSim {
                         }
                     }
                 }
+                "gps-neo6m" => {
+                    let vis = add_visual(&p.id, VisualKind::Sensor, 1);
+                    let pin = |n: &str| PinRef::new(&p.id, n);
+                    let (vcc, gnd) = (node(pin("VCC"), &mut map), node(pin("GND"), &mut map));
+                    let (rxd, txd) = (node(pin("RX"), &mut map), node(pin("TX"), &mut map));
+                    elements.push(Element::Sense {
+                        a: vcc,
+                        b: gnd,
+                        threshold: GPS_VMIN,
+                        visual: vis,
+                        channel: 0,
+                    });
+                    dev_outputs.push((p.id.clone(), txd, 0));
+                    uart_parts.push(UartPart {
+                        id: p.id.clone(),
+                        vcc,
+                        gnd,
+                        rxd,
+                        txd,
+                        en: gnd,
+                    });
+                    let epoch = self.wall_clock;
+                    let d = self
+                        .devices
+                        .entry(p.id.clone())
+                        .or_insert_with(|| Device::Gps(Box::new(Gps::new(epoch))));
+                    if let Device::Gps(g) = d {
+                        g.lat = prop_f64(p, "lat", 37.5665);
+                        g.lon = prop_f64(p, "lon", 126.978);
+                        g.alt = prop_f64(p, "alt", 38.0);
+                        g.set_sky(now_s, prop_str(p, "sky", "open") != "indoor");
+                    }
+                }
+                "motor-n20" => {
+                    // Geared motor with two hall sensors on its shaft.
+                    let vis = add_visual(&p.id, VisualKind::Sensor, 1);
+                    let pin = |n: &str| PinRef::new(&p.id, n);
+                    let (vcc, gnd) = (node(pin("VCC"), &mut map), node(pin("GND"), &mut map));
+                    let (m1, m2) = (node(pin("M1"), &mut map), node(pin("M2"), &mut map));
+                    elements.push(Element::Sense {
+                        a: vcc,
+                        b: gnd,
+                        threshold: HALL_VMIN,
+                        visual: vis,
+                        channel: 0,
+                    });
+                    for (i, name) in ["A", "B"].into_iter().enumerate() {
+                        dev_outputs.push((p.id.clone(), node(pin(name), &mut map), i));
+                    }
+                    let input = windings.len();
+                    windings.push(WindingInfo {
+                        a: m1,
+                        b: m2,
+                        r: DC_R,
+                    });
+                    elements.push(Element::Winding {
+                        a: m1,
+                        b: m2,
+                        r: DC_R,
+                        input,
+                    });
+                    dc_parts.push(DcPart {
+                        id: p.id.clone(),
+                        vcc,
+                        gnd,
+                        input,
+                    });
+                    let d = self
+                        .devices
+                        .entry(p.id.clone())
+                        .or_insert_with(|| Device::Dc(DcGear::new(now_s)));
+                    if let Device::Dc(m) = d {
+                        m.advance(now_s);
+                        m.load = prop_f64(p, "load", 0.0) / 100.0;
+                    }
+                }
+                "tb6612fng" => {
+                    // Dual motor driver; 200 kΩ pull-downs on the inputs.
+                    add_visual(&p.id, VisualKind::Motion, 0);
+                    let pin = |n: &str| PinRef::new(&p.id, n);
+                    let gnd = node(pin("GND"), &mut map);
+                    for other in ["GND2", "GND3"] {
+                        elements.push(Element::Resistor {
+                            a: node(pin(other), &mut map),
+                            b: gnd,
+                            r: 0.01,
+                        });
+                    }
+                    let vm = node(pin("VM"), &mut map);
+                    let mut input = |n: &str| {
+                        let a = node(pin(n), &mut map);
+                        elements.push(Element::Resistor {
+                            a,
+                            b: gnd,
+                            r: 200_000.0,
+                        });
+                        a
+                    };
+                    let inp = [
+                        [input("AIN1"), input("AIN2"), input("PWMA")],
+                        [input("BIN1"), input("BIN2"), input("PWMB")],
+                    ];
+                    let stby = input("STBY");
+                    let legs = n_legs;
+                    for (i, n) in ["AO1", "AO2", "BO1", "BO2"].into_iter().enumerate() {
+                        elements.push(Element::Leg {
+                            out: node(pin(n), &mut map),
+                            hi: vm,
+                            lo: gnd,
+                            r: TB6612_R_ON,
+                            slot: legs + i,
+                        });
+                    }
+                    n_legs += 4;
+                    tb_parts.push(TbPart {
+                        id: p.id.clone(),
+                        vm,
+                        vcc: node(pin("VCC"), &mut map),
+                        gnd,
+                        inp,
+                        stby,
+                        legs,
+                    });
+                }
+                "ad8232" | "myoware" => {
+                    // The output is a source the ADC reads between solves:
+                    // a winding whose "back-EMF" is the signal.
+                    let vis = add_visual(&p.id, VisualKind::Sensor, 1);
+                    let pin = |n: &str| PinRef::new(&p.id, n);
+                    let ecg = p.kind == "ad8232";
+                    let (vcc, out) = if ecg {
+                        ("3.3V", "OUTPUT")
+                    } else {
+                        ("VIN", "RAW")
+                    };
+                    let (vcc, gnd) = (node(pin(vcc), &mut map), node(pin("GND"), &mut map));
+                    let out = node(pin(out), &mut map);
+                    elements.push(Element::Sense {
+                        a: vcc,
+                        b: gnd,
+                        threshold: BIO_VMIN,
+                        visual: vis,
+                        channel: 0,
+                    });
+                    let mut shutdown = None;
+                    if ecg {
+                        for lead in ["LO+", "LO-"] {
+                            dev_outputs.push((p.id.clone(), node(pin(lead), &mut map), 0));
+                        }
+                        let sdn = node(pin("SDN"), &mut map);
+                        elements.push(Element::Resistor {
+                            a: vcc,
+                            b: sdn,
+                            r: 10_000.0,
+                        });
+                        shutdown = Some(sdn);
+                    }
+                    let input = windings.len();
+                    windings.push(WindingInfo {
+                        a: out,
+                        b: gnd,
+                        r: 1000.0,
+                    });
+                    elements.push(Element::Winding {
+                        a: out,
+                        b: gnd,
+                        r: 1000.0,
+                        input,
+                    });
+                    bio_parts.push(BioPart {
+                        id: p.id.clone(),
+                        vcc,
+                        gnd,
+                        shutdown,
+                        input,
+                    });
+                    let bio = if ecg {
+                        Bio::Ecg {
+                            bpm: prop_f64(p, "bpm", 72.0).clamp(30.0, 220.0),
+                            hum: prop_f64(p, "hum", 40.0).clamp(0.0, 500.0) / 1000.0,
+                            attached: prop_str(p, "electrodes", "on") != "off",
+                        }
+                    } else {
+                        Bio::Emg {
+                            force: prop_f64(p, "force", 0.0).clamp(0.0, 100.0) / 100.0,
+                        }
+                    };
+                    let seed = crate::tier11::seed_of(&p.id);
+                    let d = self
+                        .devices
+                        .entry(p.id.clone())
+                        .or_insert_with(|| Device::Bio(BioSignal::new(now_s, bio, seed)));
+                    if let Device::Bio(b) = d {
+                        b.advance(now_s);
+                        b.bio = bio;
+                    }
+                }
+                "drv8313" => {
+                    // Three half bridges with one input each: IN high puts
+                    // the phase at VM, low at ground; the chip makes the
+                    // dead time. EN is common to the three; nFT (open
+                    // drain) is low while VM is missing.
+                    add_visual(&p.id, VisualKind::Motion, 0);
+                    let pin = |n: &str| PinRef::new(&p.id, n);
+                    let gnd = node(pin("GND"), &mut map);
+                    for other in ["GND2", "GND3"] {
+                        elements.push(Element::Resistor {
+                            a: node(pin(other), &mut map),
+                            b: gnd,
+                            r: 0.01,
+                        });
+                    }
+                    let pvdd = node(pin("VM"), &mut map);
+                    let mut inh = [0; 3];
+                    let mut out = [0; 3];
+                    let legs = n_legs;
+                    for k in 0..3 {
+                        inh[k] = node(pin(&format!("IN{}", k + 1)), &mut map);
+                        out[k] = node(pin(&format!("OUT{}", k + 1)), &mut map);
+                        elements.push(Element::Resistor {
+                            a: inh[k],
+                            b: gnd,
+                            r: 100_000.0,
+                        });
+                        elements.push(Element::Leg {
+                            out: out[k],
+                            hi: pvdd,
+                            lo: gnd,
+                            r: DRV8313_R_ON,
+                            slot: legs + k,
+                        });
+                    }
+                    // The fault output: a fourth switch, only ever to ground.
+                    let fault = node(pin("nFT"), &mut map);
+                    elements.push(Element::Leg {
+                        out: fault,
+                        hi: gnd,
+                        lo: gnd,
+                        r: 50.0,
+                        slot: legs + 3,
+                    });
+                    n_legs += 4;
+                    let en = node(pin("EN"), &mut map);
+                    elements.push(Element::Resistor {
+                        a: en,
+                        b: gnd,
+                        r: 100_000.0,
+                    });
+                    self.phase_state
+                        .entry(p.id.clone())
+                        .or_insert_with(|| PhaseBridge::new(now_s));
+                    phase_bridges.push(PhaseBridgePart {
+                        id: p.id.clone(),
+                        inh,
+                        inl: [en; 3],
+                        enable: true,
+                        pvdd,
+                        gnd,
+                        out,
+                        legs,
+                    });
+                }
                 "bridge-3ph" => {
                     // INH/INL inputs pulled down on the module (100 kΩ).
                     add_visual(&p.id, VisualKind::Motion, 0);
@@ -2236,6 +2587,7 @@ impl CircuitSim {
                         id: p.id.clone(),
                         inh,
                         inl,
+                        enable: false,
                         pvdd,
                         gnd,
                         out,
@@ -2683,6 +3035,56 @@ impl CircuitSim {
                         r.set_card(card);
                     }
                 }
+                "tft-st7789" => {
+                    // 1.3" module without CS: always selected.
+                    let vis = add_visual(&p.id, VisualKind::Sensor, 2);
+                    let pin = |n: &str| PinRef::new(&p.id, n);
+                    let (vcc, gnd) = (node(pin("VCC"), &mut map), node(pin("GND"), &mut map));
+                    let part = TftPart {
+                        id: p.id.clone(),
+                        vcc,
+                        gnd,
+                        sck: node(pin("SCL"), &mut map),
+                        mosi: node(pin("SDA"), &mut map),
+                        cs: gnd,
+                        dc: node(pin("DC"), &mut map),
+                        res: node(pin("RES"), &mut map),
+                        led: node(pin("BLK"), &mut map),
+                    };
+                    // The module pulls its backlight on.
+                    elements.push(Element::Resistor {
+                        a: vcc,
+                        b: part.led,
+                        r: 10_000.0,
+                    });
+                    for (a, threshold, channel) in [(vcc, TFT_VMIN, 0), (part.led, 1.5, 1)] {
+                        elements.push(Element::Sense {
+                            a,
+                            b: gnd,
+                            threshold,
+                            visual: vis,
+                            channel,
+                        });
+                    }
+                    spi_parts.push(SpiPart {
+                        id: p.id.clone(),
+                        vcc,
+                        gnd,
+                        sck: part.sck,
+                        mosi: part.mosi,
+                        miso: None,
+                        cs: gnd,
+                        dc: Some(part.dc),
+                        res: Some(part.res),
+                        vmin: TFT_VMIN,
+                    });
+                    tft_parts.push(part);
+                    if !matches!(self.devices.get(&p.id), Some(Device::Tft(_))) {
+                        let tft = Tft::new(TftConfig::st7789());
+                        self.devices
+                            .insert(p.id.clone(), Device::Tft(Box::new(tft)));
+                    }
+                }
                 "tft-st7735" | "tft-ili9341" => {
                     // M35: channel 0 = supply, 1 = backlight (LED pin).
                     let vis = add_visual(&p.id, VisualKind::Sensor, 2);
@@ -2901,7 +3303,8 @@ impl CircuitSim {
                     }
                 }
                 "oled-ssd1306" | "rtc-ds3231" | "aht20" | "lcd-i2c" | "mpu6050" | "bmp280"
-                | "bh1750" | "ina219" | "eeprom-24c32" | "pca9685" => {
+                | "bh1750" | "ina219" | "eeprom-24c32" | "pca9685" | "oled-sh1106" | "sht31"
+                | "mlx90614" => {
                     // Breakout module: the chip plus 4.7 kΩ pull-ups from
                     // its VCC to SCL and SDA.
                     let vis = add_visual(&p.id, VisualKind::Sensor, 1);
@@ -2992,6 +3395,9 @@ impl CircuitSim {
                             Device::Baro(Box::new(Bmp280::new(addr, temp, 101_325.0)))
                         }
                         "bh1750" => Device::Light(Bh1750::new(address(0x23), 0.0)),
+                        "oled-sh1106" => Device::Oled(Box::new(Ssd1306::sh1106(address(0x3C)))),
+                        "sht31" => Device::Sht(Sht31::new(address(0x44), temp, 50.0)),
+                        "mlx90614" => Device::Mlx(Mlx90614::new(address(0x5A))),
                         "ina219" => Device::Meter(Ina219::new(address(0x40))),
                         "eeprom-24c32" => Device::Eeprom(Box::new(Eeprom::new(address(0x57)))),
                         "pca9685" => Device::Pwm(Box::new(Pca9685::new(address(0x40)))),
@@ -3000,6 +3406,7 @@ impl CircuitSim {
                     let keep = self.devices.get(&p.id).is_some_and(|d| {
                         std::mem::discriminant(d) == std::mem::discriminant(&fresh)
                             && d.address() == fresh.address()
+                            && !matches!((d, &fresh), (Device::Oled(a), Device::Oled(b)) if a.sh1106 != b.sh1106)
                     });
                     if !keep {
                         self.devices.insert(p.id.clone(), fresh);
@@ -3011,7 +3418,17 @@ impl CircuitSim {
                             a.temp = temp;
                             a.humidity = prop_f64(p, "humidity", 50.0).clamp(0.0, 100.0);
                         }
+                        Some(Device::Sht(s)) => {
+                            s.temp = temp;
+                            s.humidity = prop_f64(p, "humidity", 50.0).clamp(0.0, 100.0);
+                        }
+                        Some(Device::Mlx(m)) => {
+                            m.object = temp;
+                            m.ambient = prop_f64(p, "ambient", 25.0);
+                            m.emissivity = prop_f64(p, "emissivity", 1.0);
+                        }
                         Some(Device::Imu(m)) => {
+                            m.noisy = prop_str(p, "noise", "off") == "on";
                             m.temp = temp;
                             m.roll = prop_f64(p, "roll", 0.0);
                             m.pitch = prop_f64(p, "pitch", 0.0);
@@ -3055,6 +3472,7 @@ impl CircuitSim {
                 slot.rises = old.rises;
                 slot.pulse_start = old.pulse_start;
                 slot.pulse = old.pulse;
+                slot.quiet = old.quiet;
                 slot.angle = old.angle;
                 slot.target = old.target;
                 slot.rpm = old.rpm;
@@ -3093,6 +3511,8 @@ impl CircuitSim {
             .chain(rig_parts.iter().map(|b: &RigPart| b.id.as_str()))
             .chain(bldc_parts.iter().map(|b: &BldcPart| b.id.as_str()))
             .chain(tc_parts.iter().map(|b: &TcPart| b.id.as_str()))
+            .chain(dc_parts.iter().map(|b| b.id.as_str()))
+            .chain(bio_parts.iter().map(|b| b.id.as_str()))
             .chain(encoders)
             .collect();
         self.devices.retain(|id, _| ids.contains(id.as_str()));
@@ -3146,6 +3566,9 @@ impl CircuitSim {
             .retain(|id, _| phase_bridges.iter().any(|b| &b.id == id));
         self.bldc_parts = bldc_parts;
         self.phase_bridges = phase_bridges;
+        self.dc_parts = dc_parts;
+        self.tb_parts = tb_parts;
+        self.bio_parts = bio_parts;
         // The switches start off; the windings on their back-EMF.
         self.legs = vec![Drive::Float; n_legs];
         self.winding_cs = vec![false; windings.len()];
@@ -3766,7 +4189,7 @@ impl CircuitSim {
                 }
             }
             // Servo: measure the width of each signal pulse.
-            if slot.kind == VisualKind::Servo {
+            if matches!(slot.kind, VisualKind::Servo | VisualKind::ServoSpin { .. }) {
                 let now = sol.level[i].first() > Some(&0.5);
                 if !was && now {
                     slot.pulse_start = Some(time);
@@ -3781,7 +4204,7 @@ impl CircuitSim {
         for part in &self.spi_parts {
             if let (Some(res), Some(Device::Oled(o))) = (part.res, self.devices.get_mut(&part.id)) {
                 if sol.v[res] < 0.3 * VDD {
-                    **o = Ssd1306::new(o.address);
+                    **o = o.fresh();
                 }
             }
         }
@@ -3801,7 +4224,7 @@ impl CircuitSim {
         // A module that powered up or down, a register that latched, a
         // chip that acknowledged: its outputs differ from what was solved
         // with, so solve again with them (the MCU sees the result now).
-        let powered = self.observe_uart_parts(&sol);
+        let powered = self.observe_uart_parts(now_s, &sol);
         if (powered || self.device_key(now_s) != key[mcu..]) && self.depth < 8 {
             self.depth += 1;
             self.update_inner(time, &key[..mcu]);
@@ -3843,6 +4266,22 @@ impl CircuitSim {
                     for (&j, &emf) in part.inputs.iter().zip(&e) {
                         self.x[j] = emf;
                     }
+                }
+            }
+            for part in &self.dc_parts {
+                if let Some(Device::Dc(m)) = self.devices.get_mut(&part.id) {
+                    m.advance(now_s);
+                    self.x[part.input] = m.emf();
+                }
+            }
+            for part in &self.bio_parts {
+                let mut vs = sol.v[part.vcc] - sol.v[part.gnd];
+                if !vs.is_finite() {
+                    vs = 0.0;
+                }
+                if let Some(Device::Bio(b)) = self.devices.get_mut(&part.id) {
+                    b.advance(now_s);
+                    self.x[part.input] = b.volts(vs);
                 }
             }
             self.x_time = time;
@@ -3950,11 +4389,31 @@ impl CircuitSim {
             }
             for k in 0..3 {
                 if let (Some(h), Some(l)) = (level(part.inh[k]), level(part.inl[k])) {
+                    if part.enable {
+                        self.legs[part.legs + k] = switch(l.then_some(h));
+                        continue;
+                    }
                     self.legs[part.legs + k] = match st.leg_for(k, h, l, now) {
                         Some(true) => Drive::High,
                         Some(false) => Drive::Low,
                         None => Drive::Float,
                     };
+                }
+            }
+        }
+        for part in &self.tb_parts {
+            // Only a driver that runs already (its supplies are there).
+            let running = self.legs[part.legs..part.legs + 4]
+                .iter()
+                .any(|&l| l != Drive::Float);
+            let Some(stby) = level(part.stby).filter(|_| running) else {
+                continue;
+            };
+            for (k, inp) in part.inp.iter().enumerate() {
+                if let [Some(a), Some(b), Some(pwm)] = inp.map(level) {
+                    for (i, o) in tb6612_outputs(a, b, pwm, !stby).into_iter().enumerate() {
+                        self.legs[part.legs + 2 * k + i] = switch(o);
+                    }
                 }
             }
         }
@@ -3970,9 +4429,10 @@ impl CircuitSim {
         if !due {
             return false;
         }
-        for st in self.phase_state.values_mut() {
-            let levels = st.levels();
-            st.inputs(now, levels);
+        for part in &self.phase_bridges {
+            if let Some(st) = self.phase_state.get_mut(&part.id) {
+                st.look(now, part.enable);
+            }
         }
         self.drive_phases(now);
         true
@@ -4122,6 +4582,12 @@ impl CircuitSim {
             let nb: [[f64; 3]; 3] =
                 std::array::from_fn(|k| std::array::from_fn(|j| b[ins[k] * nw + ins[j]]));
             m.set_network(now, na, nb, pwm);
+        }
+        for part in &self.dc_parts {
+            if let Some(Device::Dc(m)) = self.devices.get_mut(&part.id) {
+                let j = part.input;
+                m.set_network(now, a[j], b[j * nw + j]);
+            }
         }
         self.net_last = (a, b);
         self.mech = mech;
@@ -4449,9 +4915,53 @@ impl CircuitSim {
                 continue;
             };
             st.supply = rel(part.pvdd);
+            if part.enable {
+                let on = high(part.inl[0]);
+                st.half_bridges(now, part.inh.map(|n| on.then(|| high(n))));
+                self.legs[part.legs + 3] = if st.supply < PHASE_BRIDGE_VMIN {
+                    Drive::Low
+                } else {
+                    Drive::Float
+                };
+                continue;
+            }
             let levels = std::array::from_fn(|k| (high(part.inh[k]), high(part.inl[k])));
             let shoot = st.inputs(now, levels);
             shoot_through_warnings(&part.id, shoot, &mut self.warnings);
+        }
+        for part in &self.tb_parts {
+            let rel = |n: usize| v(n) - v(part.gnd);
+            let vcc = rel(part.vcc);
+            let high = |n: usize| rel(n) > 0.7 * vcc;
+            let vm = rel(part.vm);
+            let on = vcc >= TB6612_VCC_MIN && vm >= TB6612_VM_MIN;
+            if vcc >= TB6612_VCC_MIN && vm < TB6612_VM_MIN && high(part.stby) {
+                self.warnings.insert(format!(
+                    "{}: VM is {vm:.1} V — the TB6612FNG needs a motor supply of 4.5–13.5 V on VM (its − on GND); the motor does not move",
+                    part.id
+                ));
+            }
+            for (k, [in1, in2, pwm]) in part.inp.into_iter().enumerate() {
+                let out = if on {
+                    tb6612_outputs(high(in1), high(in2), high(pwm), !high(part.stby))
+                } else {
+                    [None; 2]
+                };
+                for (i, o) in out.into_iter().enumerate() {
+                    self.legs[part.legs + 2 * k + i] = switch(o);
+                }
+            }
+        }
+        for part in &self.dc_parts {
+            if let Some(Device::Dc(m)) = self.devices.get_mut(&part.id) {
+                m.powered = v(part.vcc) - v(part.gnd) >= HALL_VMIN;
+            }
+        }
+        for part in &self.bio_parts {
+            if let Some(Device::Bio(b)) = self.devices.get_mut(&part.id) {
+                b.powered = v(part.vcc) - v(part.gnd) >= BIO_VMIN
+                    && part.shutdown.is_none_or(|n| v(n) - v(part.gnd) > 1.0);
+            }
         }
         for part in &self.bldc_parts {
             if let Some(Device::Bldc(b)) = self.devices.get_mut(&part.id) {
@@ -4516,9 +5026,15 @@ impl CircuitSim {
 
     /// UART modules notice their supply (and, at power-up, EN). Returns
     /// whether one powered up or down.
-    fn observe_uart_parts(&mut self, sol: &Solution) -> bool {
+    fn observe_uart_parts(&mut self, now: f64, sol: &Solution) -> bool {
         let mut changed = false;
         for part in &self.uart_parts {
+            if let Some(Device::Gps(g)) = self.devices.get_mut(&part.id) {
+                let on = sol.v[part.vcc] - sol.v[part.gnd] >= GPS_VMIN;
+                changed |= g.powered != on;
+                g.power(now, on);
+                continue;
+            }
             let on = sol.v[part.vcc] - sol.v[part.gnd] >= HC05_VMIN;
             let en = sol.v[part.en] - sol.v[part.gnd] > 2.0;
             if let Some(Device::Bluetooth(b)) = self.devices.get_mut(&part.id) {
@@ -4527,6 +5043,21 @@ impl CircuitSim {
             }
         }
         changed
+    }
+
+    /// What UART modules have begun to send by `time`: part, start (s),
+    /// baud rate and bytes.
+    pub fn take_uart_bursts(&mut self, time: Cycles) -> Vec<(String, f64, u32, Vec<u8>)> {
+        let now = self.seconds_at(time);
+        self.uart_parts
+            .iter()
+            .filter_map(|part| match self.devices.get_mut(&part.id) {
+                Some(Device::Gps(g)) => g
+                    .take(now)
+                    .map(|(at, text)| (part.id.clone(), at, Gps::BAUD, text.into_bytes())),
+                _ => None,
+            })
+            .collect()
     }
 
     /// Where each UART module's RXD and TXD go (MCU pins on those nets).
@@ -4619,6 +5150,35 @@ impl CircuitSim {
                         slot.angle += (slot.target - slot.angle).clamp(-step, step);
                     }
                     v.angle = Some(slot.angle);
+                    v.unpowered = !powered;
+                }
+                VisualKind::ServoSpin { stop } => {
+                    // The pulse sets the speed: FS90R, 110 rpm at 800 µs off
+                    // the stop, longer pulses turn it counterclockwise.
+                    let powered = avg.get(1).copied().unwrap_or(0.0) > 0.5;
+                    if let (Some(p), true) = (slot.pulse, seconds > 0.0 && span > 0.0) {
+                        let off = p as f64 * seconds / span * 1e6 - f64::from(stop);
+                        slot.target = if off.abs() < 10.0 {
+                            0.0
+                        } else {
+                            -(off / 800.0).clamp(-1.0, 1.0) * 110.0
+                        };
+                    }
+                    // Without pulses it stops.
+                    slot.quiet = if avg[0] > 0.0 {
+                        0.0
+                    } else {
+                        slot.quiet + seconds
+                    };
+                    let goal = if powered && slot.pulse.is_some() && slot.quiet < 0.1 {
+                        slot.target
+                    } else {
+                        0.0
+                    };
+                    slot.rpm = goal + (slot.rpm - goal) * (-seconds / 0.05).exp();
+                    slot.angle = (slot.angle + slot.rpm * 6.0 * seconds).rem_euclid(360.0);
+                    v.angle = Some(slot.angle);
+                    v.rpm = Some(slot.rpm);
                     v.unpowered = !powered;
                 }
                 VisualKind::Motor => {
@@ -4723,8 +5283,11 @@ impl CircuitSim {
                         v.unpowered = *supply < PHASE_BRIDGE_VMIN;
                         let (duty, shoot) = match self.phase_state.get_mut(&slot.id) {
                             Some(st) => {
-                                let levels = st.levels();
-                                let sh = st.inputs(now, levels);
+                                let half = self
+                                    .phase_bridges
+                                    .iter()
+                                    .any(|b| b.enable && b.id == slot.id);
+                                let sh = st.look(now, half);
                                 shoot_through_warnings(&slot.id, sh, &mut self.warnings);
                                 st.end_frame(now)
                             }
@@ -4774,7 +5337,7 @@ impl CircuitSim {
                         Some(Device::Oled(o)) => {
                             // Without power the controller forgets everything.
                             if !powered_now {
-                                **o = Ssd1306::new(o.address);
+                                **o = o.fresh();
                             }
                             if o.lit() {
                                 v.screen = Some(crate::devices::base64(&o.screen()));
@@ -4943,6 +5506,27 @@ impl CircuitSim {
                             m.advance(t);
                             v.rpm = Some(m.rpm());
                             v.angle = Some(m.wheel.theta.to_degrees().rem_euclid(360.0));
+                        }
+                        Some(Device::Dc(m)) => {
+                            m.advance(
+                                self.clock.1 + (time as f64 - self.clock.0 as f64) / self.clock.2,
+                            );
+                            let (rpm, angle) = m.wheel();
+                            (v.rpm, v.angle) = (Some(rpm), Some(angle));
+                        }
+                        Some(Device::Gps(g)) => {
+                            let t =
+                                self.clock.1 + (time as f64 - self.clock.0 as f64) / self.clock.2;
+                            v.value = Some(g.satellites(t) as f64);
+                            // The LED blinks once there is a position.
+                            v.on =
+                                Some((g.fixed(t) && (t - 0.5).rem_euclid(1.0) < 0.2) as u8 as f64);
+                        }
+                        Some(Device::Bio(b)) => {
+                            v.on = Some(b.beating() as u8 as f64);
+                        }
+                        Some(Device::Mlx(m)) => {
+                            v.value = Some((m.seen() * 10.0).round() / 10.0);
                         }
                         Some(Device::Process(x)) => {
                             v.unpowered = !x.powered;
@@ -5396,6 +5980,11 @@ impl CircuitSim {
                 e.rotate(now, detents);
                 true
             }
+            // The wheel of a geared motor: a quarter turn at a time.
+            Some(Device::Dc(m)) => {
+                m.turn(now, 90.0 * detents as f64);
+                true
+            }
             _ => false,
         }
     }
@@ -5481,7 +6070,17 @@ impl CircuitSim {
         };
         if let Some(d) = self.devices.get_mut(&id) {
             // An EEPROM does not answer during its write cycle.
-            if matches!(d, Device::Eeprom(e) if e.busy(now)) {
+            // Nor does an SHT31 before its measurement is done.
+            if matches!(d, Device::Eeprom(e) if e.busy(now))
+                || matches!(d, Device::Sht(s) if read && s.busy(now))
+            {
+                return false;
+            }
+            if matches!(d, Device::Mlx(_)) && self.i2c_hz > Mlx90614::MAX_HZ {
+                self.warnings.insert(format!(
+                    "{id}: the MLX90614 is an SMBus chip and does not answer at {:.0} kHz — set the I2C clock to 100 kHz or less",
+                    self.i2c_hz / 1000.0
+                ));
                 return false;
             }
             if let Some(i) = d.i2c() {
@@ -5490,6 +6089,11 @@ impl CircuitSim {
         }
         self.i2c_active.insert(scl, id);
         true
+    }
+
+    /// The clock the controller drives its next transfers at (Hz).
+    pub fn i2c_clock(&mut self, hz: f64) {
+        self.i2c_hz = hz;
     }
 
     fn i2c_device(&mut self, scl: (u8, u8)) -> Option<&mut Device> {
@@ -5907,6 +6511,15 @@ fn link_bldcs(motors: &mut [BldcPart], bridges: &[PhaseBridgePart]) -> Vec<Strin
         }
     }
     warnings
+}
+
+/// An output switch: to the supply, to ground or off.
+fn switch(o: Option<bool>) -> Drive {
+    match o {
+        Some(true) => Drive::High,
+        Some(false) => Drive::Low,
+        None => Drive::Float,
+    }
 }
 
 /// Report what a stepper did wrong since the last look.
@@ -6473,6 +7086,33 @@ mod tests {
         let (v, w) = make("3V3", "LM35");
         assert!(v < 0.01, "LM35 needs 4 V: {v}");
         assert!(w.iter().any(|w| w.starts_with("t: supply 3.3 V")), "{w:?}");
+    }
+
+    #[test]
+    fn continuous_servo_turns_as_fast_as_the_pulse_is_off_its_stop() {
+        let mut s = sim(
+            vec![part_num("sv", "servo-360", &[("stop", 1520.0)])],
+            vec![
+                wire(("mcu", "VBUS"), ("sv", "V+")),
+                wire(("sv", "GND"), ("mcu", "GND")),
+                wire(("mcu", "GP0"), ("sv", "SIG")),
+            ],
+        );
+        let mut t = 0.0;
+        for (us, want) in [(1500.0, 2.75), (2320.0, -110.0), (720.0, 110.0)] {
+            let mut got = 0.0;
+            for _ in 0..30 {
+                servo_pulses(&mut s, &mut t, 0.02, us);
+                got = motor(&mut s, t, "sv").rpm.unwrap();
+            }
+            assert!((got - want).abs() < 0.5, "{us} µs: {got} rpm");
+        }
+        for _ in 0..30 {
+            t += 0.02;
+            motor(&mut s, t, "sv");
+        }
+        let rest = motor(&mut s, t, "sv").rpm.unwrap();
+        assert!(rest.abs() < 0.5, "no pulses: {rest} rpm");
     }
 
     #[test]
@@ -9459,5 +10099,199 @@ mod tests {
             "{:?}",
             s.warnings
         );
+    }
+
+    /// Pins GPn at a level, the rest inputs.
+    fn at_levels(s: &CircuitSim, pins: &[(u8, bool)]) -> Vec<Drive> {
+        drives(s, |(_, n)| match pins.iter().find(|(p, _)| *p == n) {
+            Some((_, true)) => Drive::High,
+            Some((_, false)) => Drive::Low,
+            None => Drive::Float,
+        })
+    }
+
+    fn n20_circuit(supply: &str) -> CircuitSim {
+        let mut s = sim(
+            vec![
+                part("d", "tb6612fng", &[]),
+                part("m", "motor-n20", &[]),
+                part("b", "battery", &[("voltage", supply)]),
+            ],
+            vec![
+                wire(("mcu", "GP6"), ("d", "PWMA")),
+                wire(("mcu", "GP7"), ("d", "AIN2")),
+                wire(("mcu", "GP8"), ("d", "AIN1")),
+                wire(("mcu", "GP9"), ("d", "STBY")),
+                wire(("mcu", "3V3"), ("d", "VCC")),
+                wire(("mcu", "GND"), ("d", "GND")),
+                wire(("b", "+"), ("d", "VM")),
+                wire(("b", "-"), ("d", "GND2")),
+                wire(("d", "AO1"), ("m", "M1")),
+                wire(("d", "AO2"), ("m", "M2")),
+                wire(("mcu", "3V3"), ("m", "VCC")),
+                wire(("mcu", "GND"), ("m", "GND")),
+                wire(("mcu", "GP18"), ("m", "A")),
+                wire(("mcu", "GP19"), ("m", "B")),
+            ],
+        );
+        s.set_clock(0, 0.0, 1e9);
+        s
+    }
+
+    /// Run with fixed pins; returns the rises of A with B low (forward)
+    /// less those with B high.
+    fn count_turns(s: &mut CircuitSim, pins: &[(u8, bool)], from: u64, to: u64) -> i32 {
+        let d = at_levels(s, pins);
+        let at = |s: &CircuitSim, pin: u8| {
+            let i = s.mcu_pins().iter().position(|p| *p == (1, pin - 16));
+            s.inputs_now[i.unwrap()] == Some(true)
+        };
+        let (mut t, mut n) = (from, 0);
+        s.update(t, &d);
+        let mut a = at(s, 18);
+        while t < to {
+            t = s.next_event().unwrap_or(to).clamp(t + 1, to);
+            s.update(t, &d);
+            if at(s, 18) != a {
+                a = !a;
+                n += if !a {
+                    0
+                } else if at(s, 19) {
+                    -1
+                } else {
+                    1
+                };
+            }
+        }
+        n
+    }
+
+    #[test]
+    fn tb6612_turns_the_geared_motor_both_ways_and_brakes_it() {
+        let mut s = n20_circuit("5");
+        let fwd = [(6, true), (7, false), (8, true), (9, true)];
+        let n = count_turns(&mut s, &fwd, 0, 1_000_000_000);
+        // About 250 rpm at the wheel: 4.2 turns/s of 700 pulses.
+        assert!((2300..3200).contains(&n), "{n}");
+        let v = s.end_frame(1_000_000_000, 1.0);
+        assert!((230.0..270.0).contains(&visual(&v, "m").rpm.unwrap()));
+        let back = [(6, true), (7, true), (8, false), (9, true)];
+        let n = count_turns(&mut s, &back, 1_000_000_000, 2_000_000_000);
+        assert!(n < -2000, "{n}");
+        // Standby lets it run out, the short brake stops it at once.
+        let brake = [(6, true), (7, true), (8, true), (9, true)];
+        count_turns(&mut s, &brake, 2_000_000_000, 2_400_000_000);
+        let v = s.end_frame(2_400_000_000, 0.4);
+        assert_eq!(visual(&v, "m").rpm, Some(0.0));
+        assert!(s.warnings.is_empty(), "{:?}", s.warnings);
+    }
+
+    #[test]
+    fn the_n20_turned_by_hand_counts_without_a_motor_supply() {
+        let mut s = n20_circuit("0");
+        let idle = [(6, false), (7, false), (8, false), (9, false)];
+        count_turns(&mut s, &idle, 0, 1_000_000);
+        assert!(s.rotate("m", 1, 1_000_000));
+        let n = count_turns(&mut s, &idle, 1_000_000, 1_000_000_000);
+        assert_eq!(n, 175);
+        let fwd = [(6, true), (7, false), (8, true), (9, true)];
+        count_turns(&mut s, &fwd, 1_000_000_000, 1_001_000_000);
+        assert!(s.warnings.iter().any(|w| w.contains("VM is")));
+    }
+
+    #[test]
+    fn ad8232_reaches_the_adc_between_solves() {
+        let mut s = sim(
+            vec![part("e", "ad8232", &[("bpm", "60"), ("hum", "0")])],
+            vec![
+                wire(("mcu", "3V3"), ("e", "3.3V")),
+                wire(("mcu", "GND"), ("e", "GND")),
+                wire(("mcu", "GP26"), ("e", "OUTPUT")),
+                wire(("mcu", "GP18"), ("e", "LO+")),
+                wire(("mcu", "GP19"), ("e", "LO-")),
+            ],
+        );
+        s.set_clock(0, 0.0, 1e9);
+        let d = at_levels(&s, &[]);
+        s.update(0, &d);
+        let v: Vec<f64> = (0..3000)
+            .map(|k| {
+                s.refresh(k * 1_000_000);
+                s.mcu_voltage(1, 10).unwrap()
+            })
+            .collect();
+        let max = v.iter().copied().fold(0.0, f64::max);
+        let mean = v.iter().sum::<f64>() / v.len() as f64;
+        assert!(max > 2.3 && max < 3.0, "{max}");
+        assert!((mean - 1.7).abs() < 0.12, "{mean}");
+        assert!(s.voltage(&PinRef::new("e", "LO+")).unwrap() < 0.5);
+    }
+
+    #[test]
+    fn mlx90614_does_not_answer_a_fast_bus() {
+        let mut s = sim(
+            vec![part("t", "mlx90614", &[("temp", "36.5")])],
+            vec![
+                wire(("mcu", "3V3"), ("t", "VCC")),
+                wire(("mcu", "GND"), ("t", "GND")),
+                wire(("mcu", "GP21"), ("t", "SCL")),
+                wire(("mcu", "GP20"), ("t", "SDA")),
+            ],
+        );
+        let d = at_levels(&s, &[]);
+        s.update(0, &d);
+        s.i2c_clock(400_000.0);
+        assert!(!s.i2c_start(0, (1, 5), (1, 4), 0x5A, false));
+        assert!(s.warnings.iter().any(|w| w.contains("100 kHz")));
+        s.i2c_clock(100_000.0);
+        assert!(s.i2c_start(0, (1, 5), (1, 4), 0x5A, false));
+    }
+
+    #[test]
+    fn drv8313_needs_en_and_reports_a_missing_supply() {
+        let build = |volts: &str| {
+            let mut s = sim(
+                vec![
+                    part("d", "drv8313", &[]),
+                    part("m", "bldc-hall", &[]),
+                    part("b", "battery", &[("voltage", volts)]),
+                    part("r", "resistor", &[("ohms", "10000")]),
+                ],
+                vec![
+                    wire(("mcu", "GP10"), ("d", "IN1")),
+                    wire(("mcu", "GP11"), ("d", "IN2")),
+                    wire(("mcu", "GP12"), ("d", "IN3")),
+                    wire(("mcu", "GP13"), ("d", "EN")),
+                    wire(("mcu", "GP14"), ("d", "nFT")),
+                    wire(("mcu", "3V3"), ("r", "1")),
+                    wire(("mcu", "GP14"), ("r", "2")),
+                    wire(("b", "+"), ("d", "VM")),
+                    wire(("b", "-"), ("d", "GND")),
+                    wire(("mcu", "GND"), ("d", "GND2")),
+                    wire(("d", "OUT1"), ("m", "U")),
+                    wire(("d", "OUT2"), ("m", "V")),
+                    wire(("d", "OUT3"), ("m", "W")),
+                ],
+            );
+            s.set_clock(0, 0.0, 1e9);
+            s
+        };
+        let level = |s: &CircuitSim, p: &str| s.voltage(&PinRef::new("d", p)).unwrap();
+        let mut s = build("12");
+        let on = [(10, true), (11, false), (12, false), (13, true)];
+        let d = at_levels(&s, &on);
+        s.update(0, &d);
+        assert!(level(&s, "OUT1") > 10.0 && level(&s, "OUT2") < 1.0);
+        assert!(level(&s, "nFT") > 3.0);
+        let off = [(10, true), (11, false), (12, false), (13, false)];
+        let d = at_levels(&s, &off);
+        s.update(1000, &d);
+        assert!((level(&s, "OUT1") - level(&s, "OUT2")).abs() < 0.5);
+        // IN changing sides at once is no short circuit.
+        assert!(s.warnings.is_empty(), "{:?}", s.warnings);
+        let mut s = build("0");
+        let d = at_levels(&s, &on);
+        s.update(0, &d);
+        assert!(level(&s, "nFT") < 0.5);
     }
 }
