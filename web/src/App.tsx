@@ -398,14 +398,14 @@ export function App() {
             <div className="sheet" data-testid="sheet">
               {wireFrom ? (
                 <>
-                  <p>{t("{pin}에서 전선을 뺍니다. 이을 핀을 누르세요.", { pin: `${wireFrom.part}.${wireFrom.pin}` })}</p>
+                  <p>{t("{pin}에서 전선을 뺍니다. 연결할 핀을 누르세요.", { pin: `${wireFrom.part}.${wireFrom.pin}` })}</p>
                   {colors}
                   <button onClick={() => setWireFrom(null)}>{t("취소")}</button>
                 </>
               ) : selected ? (
                 inspector
               ) : (
-                <p>{t("핀을 누르면 전선을 잇고, 부품이나 전선을 누르면 선택합니다. 선택한 부품은 끌어서 옮깁니다.")}</p>
+                <p>{t("핀을 누르면 전선을 연결하고, 부품이나 전선을 누르면 선택합니다. 선택한 부품은 끌어서 옮깁니다.")}</p>
               )}
             </div>
           )}

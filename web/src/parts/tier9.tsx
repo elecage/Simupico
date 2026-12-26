@@ -43,7 +43,7 @@ export const battery: PartDef = {
   name: t("DC 전원 (배터리/어댑터)"),
   category: "basic",
   description:
-    t("모터용 직류 전원: 12 V 어댑터, 3S 리튬폴리머(11.1 V) 배터리 등. 보드의 5V·3V3로는 스텝 드라이버(VMOT 8 V 이상)나 ESC를 돌릴 수 없습니다. +를 모터 전원 입력(VMOT, 12V, PVDD, BAT+)에, −를 GND에 연결하고, 신호의 기준이 같도록 −를 Nucleo의 GND와도 이어 주세요(공통 접지). 전압은 슬라이더로 바꿉니다."),
+    t("모터용 직류 전원: 12 V 어댑터, 3S 리튬폴리머(11.1 V) 배터리 등. 보드의 5V·3V3로는 스텝 드라이버(VMOT 8 V 이상)나 ESC를 돌릴 수 없습니다. +를 모터 전원 입력(VMOT, 12V, PVDD, BAT+)에, −를 GND에 연결하고, 신호의 기준이 같도록 −를 Nucleo의 GND와도 연결해 주세요(공통 접지). 전압은 슬라이더로 바꿉니다."),
   w: 5,
   h: 4,
   pins: [

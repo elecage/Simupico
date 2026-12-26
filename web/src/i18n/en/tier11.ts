@@ -34,7 +34,7 @@ export const TIER11: Record<string, string> = {
     "reads {c} °C",
   "GPS 수신기 (NEO-6M)":
     "GPS receiver (NEO-6M)",
-  "9600 baud로 1초에 한 번 NMEA 문장(GPRMC, GPGGA)을 내보냅니다. 전원을 켜면 시각이 먼저 나오고, 위성 4개 이상을 잡으면 위치가 나옵니다. 실제로는 수십 초에서 몇 분 걸리지만 여기서는 약 6초로 줄였습니다. 위치를 잡으면 LED가 1초에 한 번 깜빡입니다. 그림의 하늘을 누르면 실내로 옮겨져 위성을 놓칩니다. 모듈의 TX를 피코의 RX 핀에 잇습니다.":
+  "9600 baud로 1초에 한 번 NMEA 문장(GPRMC, GPGGA)을 내보냅니다. 전원을 켜면 시각이 먼저 나오고, 위성 4개 이상을 잡으면 위치가 나옵니다. 실제로는 수십 초에서 몇 분 걸리지만 여기서는 약 6초로 줄였습니다. 위치를 잡으면 LED가 1초에 한 번 깜빡입니다. 그림의 하늘을 누르면 실내로 옮겨져 위성을 놓칩니다. 모듈의 TX를 피코의 RX 핀에 연결합니다.":
     "Sends NMEA sentences (GPRMC, GPGGA) once a second at 9600 baud. After power-up the time comes first, and with 4 or more satellites the position. In reality that takes from tens of seconds to minutes; here it is cut to about 6 seconds. With a fix the LED blinks once a second. Press the sky in the drawing to move it indoors, where it loses the satellites. The module's TX goes to the Pico's RX pin.",
   "RX (모듈이 받는 선)":
     "RX (into the module)",
@@ -116,11 +116,11 @@ export const TIER11: Record<string, string> = {
     "BO2 (motor B)",
   "모터 드라이버 (TB6612FNG)":
     "Motor driver (TB6612FNG)",
-  "DC 모터 두 개를 다루는 H-브리지. IN1 High, IN2 Low면 정방향, 반대면 역방향, 둘 다 Low면 관성으로 멈추고(코스트), 둘 다 High면 바로 멈춥니다(브레이크). PWM 핀에 준 듀티만큼 세게 돌립니다. PWM이 Low인 동안은 브레이크입니다. STBY가 Low면 출력이 모두 꺼집니다. 입력 핀은 안에서 200 kΩ로 풀다운되어 있습니다. VM에는 모터 전원, VCC에는 3V3을 잇습니다.":
+  "DC 모터 두 개를 다루는 H-브리지. IN1 High, IN2 Low면 정방향, 반대면 역방향, 둘 다 Low면 관성으로 멈추고(코스트), 둘 다 High면 바로 멈춥니다(브레이크). PWM 핀에 준 듀티만큼 세게 돌립니다. PWM이 Low인 동안은 브레이크입니다. STBY가 Low면 출력이 모두 꺼집니다. 입력 핀은 안에서 200 kΩ로 풀다운되어 있습니다. VM에는 모터 전원, VCC에는 3V3을 연결합니다.":
     "H-bridges for two DC motors. IN1 High and IN2 Low turn it forward, the other way round backward; both Low lets it coast, both High brakes. The duty on the PWM pin sets how hard it drives; while PWM is Low it brakes. With STBY Low all outputs are off. The inputs are pulled down by 200 kΩ inside. The motor supply goes to VM, 3V3 to VCC.",
   "N20 기어 모터 (엔코더)":
     "N20 gear motor (encoder)",
-  "5 V급 소형 DC 모터에 1:100 감속기와 자석 엔코더를 붙인 모터. M1·M2에 모터 드라이버의 출력을 잇습니다. 모터 축이 한 바퀴 돌 때 A와 B에서 90° 어긋난 펄스가 7개씩 나옵니다. 바퀴 한 바퀴는 700펄스이고, 1체배로 세면 700, 2체배 1400, 4체배 2800입니다. 전원이 약하면 마찰 때문에 돌지 않습니다(데드존). ⟲ ⟳를 누르면 꺼진 모터의 바퀴를 손으로 90°씩 돌립니다. 부하 손잡이는 바퀴를 손으로 잡는 세기입니다. 엔코더 VCC는 3V3.":
+  "5 V급 소형 DC 모터에 1:100 감속기와 자석 엔코더를 붙인 모터. M1·M2에 모터 드라이버의 출력을 연결합니다. 모터 축이 한 바퀴 돌 때 A와 B에서 90° 어긋난 펄스가 7개씩 나옵니다. 바퀴 한 바퀴는 700펄스이고, 1체배로 세면 700, 2체배 1400, 4체배 2800입니다. 전원이 약하면 마찰 때문에 돌지 않습니다(데드존). ⟲ ⟳를 누르면 꺼진 모터의 바퀴를 손으로 90°씩 돌립니다. 부하 손잡이는 바퀴를 손으로 잡는 세기입니다. 엔코더 VCC는 3V3.":
     "A small 5 V class DC motor with a 1:100 gearbox and a magnetic encoder. M1 and M2 go to a motor driver's outputs. Per turn of the motor shaft A and B give 7 pulses each, 90° apart. A turn of the wheel is 700 pulses: 700 counts at ×1, 1400 at ×2, 2800 at ×4. With too little power friction keeps it still (dead zone). ⟲ ⟳ turn the wheel of a motor that is off by hand, 90° at a time. The load handle is how hard a hand holds the wheel. The encoder's VCC is 3V3.",
   "M1 (빨강, 모터)":
     "M1 (red, motor)",
@@ -164,7 +164,7 @@ export const TIER11: Record<string, string> = {
     "NC (joined to COM at rest)",
   "레버 스위치 (리밋 스위치)":
     "Lever switch (limit switch)",
-  "움직이는 물체가 끝까지 왔는지 알아내는 스위치. 평소에는 COM과 NC가 이어져 있고, 레버가 눌리면 COM이 NO로 옮겨 갑니다. COM을 GND, NC를 풀업한 핀에 이으면 평소 Low, 눌리면 High입니다. 선이 끊겨도 High라서 고장을 알아챕니다. 레버를 누르고 있으면 물체가 닿은 상태입니다.":
+  "움직이는 물체가 끝까지 왔는지 알아내는 스위치. 평소에는 COM과 NC가 연결되어 있고, 레버가 눌리면 COM이 NO로 옮겨 갑니다. COM을 GND, NC를 풀업한 핀에 연결하면 평소 Low, 눌리면 High입니다. 선이 끊겨도 High라서 고장을 알아챕니다. 레버를 누르고 있으면 물체가 닿은 상태입니다.":
     "A switch that tells when something moving has reached the end. At rest COM is joined to NC; with the lever down COM moves over to NO. With COM on GND and NC on a pulled-up pin it reads Low at rest and High when pressed. A broken wire reads High too, so a fault shows. Hold the lever down for as long as the object touches it.",
   "레버 누르기":
     "Press the lever",
@@ -174,7 +174,7 @@ export const TIER11: Record<string, string> = {
     "nod",
   "원":
     "loop",
-  "{part}: VM이 {v} V입니다. 모터 전원(4.5–13.5 V)의 +를 VM에, −를 GND에 이어야 모터가 돕니다.":
+  "{part}: VM이 {v} V입니다. 모터 전원(4.5–13.5 V)의 +를 VM에, −를 GND에 연결해야 모터가 돕니다.":
     "{part}: VM is {v} V. The motor turns only with the + of a motor supply (4.5–13.5 V) on VM and its − on GND.",
   "{part}: MLX90614는 {khz} kHz에서 응답하지 않습니다. I2C 클럭을 100 kHz 이하로 낮추세요.":
     "{part}: the MLX90614 does not answer at {khz} kHz. Lower the I2C clock to 100 kHz or less.",
@@ -184,7 +184,7 @@ export const TIER11: Record<string, string> = {
     "{part}: current flows but the motor does not turn. Check the order of the phases and the wiring, or reduce the load.",
   "{part}: 스텝을 잃었습니다(탈조). 스텝 속도를 천천히 올리거나 부하를 줄이세요.":
     "{part}: lost steps. Raise the step rate more slowly or reduce the load.",
-  "{part}: VMOT가 {v} V입니다. 8–35 V 모터 전원의 +를 VMOT에, −를 GND에 이어야 합니다.":
+  "{part}: VMOT가 {v} V입니다. 8–35 V 모터 전원의 +를 VMOT에, −를 GND에 연결해야 합니다.":
     "{part}: VMOT is {v} V. Connect the + of an 8–35 V motor supply to VMOT and its − to GND.",
   "{part}: 온도를 재는 데 {ms} ms가 걸리는데 그 전에 다시 읽어 앞의 값이 또 나왔습니다. 더 천천히 읽으세요.":
     "{part}: a measurement takes {ms} ms, and it was read again before that, so the previous value came again. Read it more slowly.",

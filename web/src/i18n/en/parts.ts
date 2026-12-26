@@ -113,7 +113,7 @@ export const PARTS: Record<string, string> = {
     "{hint} The four digits share the segment pins and each digit has its own common pin (D1–D4), so you must light one digit at a time, cycling quickly (multiplexing).",
   "{id} (자리 공통)": "{id} (digit common)",
   "키패드 4×4": "Keypad 4×4",
-  "멤브레인 키패드. 키를 누르면 그 줄(R1–R4)과 칸(C1–C4)이 이어집니다. 줄 하나를 Low로 하고 칸들을 풀업 입력으로 읽는 식으로 스캔하세요. 키를 클릭해 누릅니다.":
+  "멤브레인 키패드. 키를 누르면 그 줄(R1–R4)과 칸(C1–C4)이 연결됩니다. 줄 하나를 Low로 하고 칸들을 풀업 입력으로 읽는 식으로 스캔하세요. 키를 클릭해 누릅니다.":
     "Membrane keypad. Pressing a key connects its row (R1–R4) and column (C1–C4). Scan it by driving one row Low and reading the columns as pull-up inputs. Click a key to press it.",
   "R{i} (줄)": "R{i} (row)",
   "C{i} (칸)": "C{i} (column)",
@@ -131,7 +131,7 @@ export const PARTS: Record<string, string> = {
     "Drag the obstacle up and down to change the distance (2–450 cm). Drag the module to move it.",
   "✋ 장애물": "✋ Obstacle",
   "디지털 온도센서 (DS18B20)": "Digital temperature sensor (DS18B20)",
-  "1-Wire. DQ를 480 µs 이상 Low로 하면(리셋) 센서가 존재 펄스로 답합니다. 쓰기 슬롯은 짧은 Low(1)·긴 Low(0), 읽기 슬롯에서 0이면 센서가 선을 Low로 잡습니다. SKIP ROM(0xCC) → CONVERT T(0x44) → 750 ms 뒤 READ SCRATCHPAD(0xBE). 변환 전에는 85 °C가 읽힙니다. 모듈에 4.7 kΩ 풀업이 있습니다. 센서마다 고유한 64비트 ROM 코드(패밀리 0x28, 48비트 일련번호, CRC8)가 있어 여러 개를 한 선에 이을 수 있습니다(멀티드롭): SEARCH ROM(0xF0)으로 모두 찾고 MATCH ROM(0x55) + 8바이트로 하나를 고릅니다. 여러 개일 때 READ ROM(0x33)은 응답이 겹쳐 CRC가 틀립니다. serial에 16진수 12자리를 쓰면 일련번호가 바뀝니다(비우면 부품 이름에서 정해짐). 센서를 누르고 있으면 손가락 체온(약 {finger} °C)으로 데워지고, 떼면 식습니다.":
+  "1-Wire. DQ를 480 µs 이상 Low로 하면(리셋) 센서가 존재 펄스로 답합니다. 쓰기 슬롯은 짧은 Low(1)·긴 Low(0), 읽기 슬롯에서 0이면 센서가 선을 Low로 잡습니다. SKIP ROM(0xCC) → CONVERT T(0x44) → 750 ms 뒤 READ SCRATCHPAD(0xBE). 변환 전에는 85 °C가 읽힙니다. 모듈에 4.7 kΩ 풀업이 있습니다. 센서마다 고유한 64비트 ROM 코드(패밀리 0x28, 48비트 일련번호, CRC8)가 있어 여러 개를 한 선에 연결할 수 있습니다(멀티드롭): SEARCH ROM(0xF0)으로 모두 찾고 MATCH ROM(0x55) + 8바이트로 하나를 고릅니다. 여러 개일 때 READ ROM(0x33)은 응답이 겹쳐 CRC가 틀립니다. serial에 16진수 12자리를 쓰면 일련번호가 바뀝니다(비우면 부품 이름에서 정해짐). 센서를 누르고 있으면 손가락 체온(약 {finger} °C)으로 데워지고, 떼면 식습니다.":
     "1-Wire. Hold DQ Low for 480 µs or more (reset) and the sensor answers with a presence pulse. Write slots are a short Low (1) or a long Low (0); in a read slot, a 0 means the sensor holds the line Low. SKIP ROM (0xCC) → CONVERT T (0x44) → after 750 ms, READ SCRATCHPAD (0xBE). Before a conversion it reads 85 °C. The module has a 4.7 kΩ pull-up. Each sensor has a unique 64-bit ROM code (family 0x28, 48-bit serial number, CRC8), so several can share one line (multidrop): find them all with SEARCH ROM (0xF0) and pick one with MATCH ROM (0x55) + 8 bytes. With several, READ ROM (0x33) gets overlapping replies and a wrong CRC. Writing 12 hex digits in serial changes the serial number (left empty, it is derived from the part's name). Hold the sensor down and your fingertip (about {finger} °C) warms it; let go and it cools.",
   "DQ (데이터)": "DQ (data)",
   "문자 LCD 16×2 (I2C)": "Character LCD 16×2 (I2C)",
@@ -157,7 +157,7 @@ export const PARTS: Record<string, string> = {
   "흔들림 Z": "Shake Z",
   "흔들기": "Shake",
   "LED 도트 매트릭스 (MAX7219)": "LED dot matrix (MAX7219)",
-  "MAX7219 + 8×8 빨간 LED (FC-16 모듈), count로 1–4개를 이어 붙입니다. CS를 Low로 하고 16비트 프레임(주소, 데이터)을 MSB부터 CLK 상승 에지마다 DIN으로 보낸 뒤 CS를 High로 하면 반영됩니다. 하드웨어 SPI(D13 SCK, D11 MOSI)든 GPIO 비트뱅잉이든 됩니다. 여러 개면 마지막 16×N비트가 남고, 먼저 보낸 프레임이 가장 먼 모듈(오른쪽)로 갑니다. 레지스터에서 밀려난 비트는 16클럭 뒤 DOUT으로 나오므로(CLK 하강 에지에서 바뀜), 따로 놓은 다른 모듈의 DIN을 DOUT에 잇고 CLK·CS를 같이 연결해도 체인이 됩니다 — CS가 올라갈 때 모두 함께 반영됩니다. 레지스터: 0x1–0x8 줄(위부터, 비트 7이 왼쪽), 0x9 디코드, 0xA 밝기(0–15), 0xB 스캔 한도, 0xC 셧다운(처음엔 꺼져 있음, 1로 켬), 0xF 디스플레이 테스트. VCC는 5V.":
+  "MAX7219 + 8×8 빨간 LED (FC-16 모듈), count로 1–4개를 이어 붙입니다. CS를 Low로 하고 16비트 프레임(주소, 데이터)을 MSB부터 CLK 상승 에지마다 DIN으로 보낸 뒤 CS를 High로 하면 반영됩니다. 하드웨어 SPI(D13 SCK, D11 MOSI)든 GPIO 비트뱅잉이든 됩니다. 여러 개면 마지막 16×N비트가 남고, 먼저 보낸 프레임이 가장 먼 모듈(오른쪽)로 갑니다. 레지스터에서 밀려난 비트는 16클럭 뒤 DOUT으로 나오므로(CLK 하강 에지에서 바뀜), 따로 놓은 다른 모듈의 DIN을 DOUT에 연결하고 CLK·CS를 같이 연결해도 체인이 됩니다 — CS가 올라갈 때 모두 함께 반영됩니다. 레지스터: 0x1–0x8 줄(위부터, 비트 7이 왼쪽), 0x9 디코드, 0xA 밝기(0–15), 0xB 스캔 한도, 0xC 셧다운(처음엔 꺼져 있음, 1로 켬), 0xF 디스플레이 테스트. VCC는 5V.":
     "MAX7219 + 8×8 red LEDs (FC-16 module); count chains 1–4 of them. Pull CS Low, send 16-bit frames (address, data) MSB first on DIN, one bit per CLK rising edge, then raise CS High to apply them. Hardware SPI (D13 SCK, D11 MOSI) or GPIO bit-banging both work. With several, the last 16×N bits stay, and the frame sent first goes to the farthest module (right). Bits pushed out of the register come out on DOUT 16 clocks later (changing on the CLK falling edge), so connecting a separately placed module's DIN to DOUT with CLK·CS shared also makes a chain — all apply together when CS goes up. Registers: 0x1–0x8 rows (from the top, bit 7 on the left), 0x9 decode, 0xA brightness (0–15), 0xB scan limit, 0xC shutdown (off at first, 1 turns it on), 0xF display test. VCC is 5V.",
   "DOUT (체인 출력 → 다음 모듈 DIN)": "DOUT (chain output → next module's DIN)",
   "IR 수신기 + 리모컨 (NEC)": "IR receiver + remote (NEC)",
@@ -224,7 +224,7 @@ export const PARTS: Record<string, string> = {
 
   // tier9.tsx
   "DC 전원 (배터리/어댑터)": "DC supply (battery/adapter)",
-  "모터용 직류 전원: 12 V 어댑터, 3S 리튬폴리머(11.1 V) 배터리 등. 보드의 5V·3V3로는 스텝 드라이버(VMOT 8 V 이상)나 ESC를 돌릴 수 없습니다. +를 모터 전원 입력(VMOT, 12V, PVDD, BAT+)에, −를 GND에 연결하고, 신호의 기준이 같도록 −를 Nucleo의 GND와도 이어 주세요(공통 접지). 전압은 슬라이더로 바꿉니다.":
+  "모터용 직류 전원: 12 V 어댑터, 3S 리튬폴리머(11.1 V) 배터리 등. 보드의 5V·3V3로는 스텝 드라이버(VMOT 8 V 이상)나 ESC를 돌릴 수 없습니다. +를 모터 전원 입력(VMOT, 12V, PVDD, BAT+)에, −를 GND에 연결하고, 신호의 기준이 같도록 −를 Nucleo의 GND와도 연결해 주세요(공통 접지). 전압은 슬라이더로 바꿉니다.":
     "DC supply for motors: a 12 V adapter, a 3S LiPo (11.1 V) battery, etc. The board's 5V·3V3 cannot run a step driver (VMOT 8 V or more) or an ESC. Connect + to the motor supply input (VMOT, 12V, PVDD, BAT+) and − to GND, and also join − to the Nucleo's GND so the signals share a reference (common ground). Change the voltage with the slider.",
   "+ (모터 전원)": "+ (motor supply)",
   "전압": "Voltage",
@@ -328,7 +328,7 @@ export const PARTS: Record<string, string> = {
   // timing.tsx
   "DIN (데이터 입력)": "DIN (data input)",
   "DOUT (데이터 출력 → 다음 NeoPixel의 DIN)": "DOUT (data output → next NeoPixel's DIN)",
-  "WS2812B: 800 kHz로 LED마다 24비트(G, R, B 순서, 상위 비트 먼저)를 보냅니다. 비트 0은 0.4 µs, 1은 0.8 µs High이고, 50 µs 이상 Low면 표시가 바뀝니다. LED는 처음 24비트씩 갖고 나머지는 DOUT으로 넘기므로, DOUT을 다른 NeoPixel의 DIN에 이으면 한 줄로 이어집니다(앞 부품의 LED 다음 번호부터). VCC는 5V(3.5 V 이상).":
+  "WS2812B: 800 kHz로 LED마다 24비트(G, R, B 순서, 상위 비트 먼저)를 보냅니다. 비트 0은 0.4 µs, 1은 0.8 µs High이고, 50 µs 이상 Low면 표시가 바뀝니다. LED는 처음 24비트씩 갖고 나머지는 DOUT으로 넘기므로, DOUT을 다른 NeoPixel의 DIN에 연결하면 한 줄로 이어집니다(앞 부품의 LED 다음 번호부터). VCC는 5V(3.5 V 이상).":
     "WS2812B: send 24 bits per LED (G, R, B order, most significant bit first) at 800 kHz. A 0 bit is 0.4 µs High, a 1 is 0.8 µs, and Low for 50 µs or more updates the display. Each LED keeps the first 24 bits and passes the rest to DOUT, so connecting DOUT to another NeoPixel's DIN chains them into one line (numbered on from the previous part's LEDs). VCC is 5V (3.5 V or more).",
   "NeoPixel 링": "NeoPixel ring",
   "NeoPixel 스트립 (8)": "NeoPixel strip (8)",

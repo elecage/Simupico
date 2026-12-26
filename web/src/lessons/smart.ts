@@ -391,7 +391,7 @@ export const SMART: Lesson[] = [
     id: "ch39-1",
     title: t("버그 두 개 잡기"),
     goal: t("버튼을 누를 때마다 GP15의 LED가 바뀌어야 하는데 그렇지 않습니다. 틀린 곳이 두 군데입니다. 찾아서 고치세요. 회로는 맞습니다."),
-    hints: [t("반복문 안에서 print(was, now)로 값을 봅니다. 버튼을 누르지 않았을 때와 눌렀을 때 now가 바뀌나요?"), t("버튼의 다른 쪽은 GND에 이어져 있습니다. 누르지 않았을 때 1이 되려면 어느 쪽으로 당겨야 할까요? 또 한 번 누른 뒤 was가 어떻게 되는지 따라가 봅니다.")],
+    hints: [t("반복문 안에서 print(was, now)로 값을 봅니다. 버튼을 누르지 않았을 때와 눌렀을 때 now가 바뀌나요?"), t("버튼의 다른 쪽은 GND에 연결되어 있습니다. 누르지 않았을 때 1이 되려면 어느 쪽으로 당겨야 할까요? 또 한 번 누른 뒤 was가 어떻게 되는지 따라가 봅니다.")],
     circuit: "debug",
     code: `from machine import Pin\nimport time\n\nled = Pin(15, Pin.OUT)\nbutton = Pin(17, Pin.IN, Pin.PULL_DOWN)\n\nwas = 1\nwhile True:\n    now = button.value()\n    if was == 1 and now == 0:\n        led.toggle()\n        was = now\n    time.sleep_ms(20)\n`,
     seconds: 9,

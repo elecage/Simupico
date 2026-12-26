@@ -314,7 +314,7 @@ export const LESSONS_LATER: Record<string, string> = {
   "버그 두 개 잡기": "Two bugs",
   "버튼을 누를 때마다 GP15의 LED가 바뀌어야 하는데 그렇지 않습니다. 틀린 곳이 두 군데입니다. 찾아서 고치세요. 회로는 맞습니다.": "The LED on GP15 should change with each press of the button, but it does not. There are two mistakes. Find and fix them. The circuit is right.",
   "반복문 안에서 print(was, now)로 값을 봅니다. 버튼을 누르지 않았을 때와 눌렀을 때 now가 바뀌나요?": "Look at the values with print(was, now) in the loop. Does now change between pressed and not pressed?",
-  "버튼의 다른 쪽은 GND에 이어져 있습니다. 누르지 않았을 때 1이 되려면 어느 쪽으로 당겨야 할까요? 또 한 번 누른 뒤 was가 어떻게 되는지 따라가 봅니다.": "The other side of the button goes to GND. Which way must the pin be pulled to be 1 when it is not pressed? Also follow what becomes of was after a press.",
+  "버튼의 다른 쪽은 GND에 연결되어 있습니다. 누르지 않았을 때 1이 되려면 어느 쪽으로 당겨야 할까요? 또 한 번 누른 뒤 was가 어떻게 되는지 따라가 봅니다.": "The other side of the button goes to GND. Which way must the pin be pulled to be 1 when it is not pressed? Also follow what becomes of was after a press.",
   "누를 때마다 바뀐다": "It changes with each press",
   "마지막 오류를 기억하기": "Remember the last error",
   "버튼을 누르면 work()에서 오류가 나 프로그램이 멈춥니다. 오류가 나면 이름(ZeroDivisionError)을 파일에 적고 보드를 다시 시작하세요. 다시 켜질 때 적힌 오류가 있으면 한 번 출력하고 지웁니다. LED는 다시 깜빡여야 합니다.": "Pressing the button makes work() fail, and the program stops. When there is an error, write its name (ZeroDivisionError) to a file and restart the board. When it starts and finds an error there, print it once and delete it. The LED must blink again.",

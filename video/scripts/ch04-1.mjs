@@ -25,7 +25,7 @@ export default {
     { say: "교재와 같은 330Ω으로 맞춥니다.", do: async (v) => {
       await v.click(v.page.getByLabel("ohms")); await v.page.keyboard.press("ControlOrMeta+a"); await v.page.keyboard.type("330", { delay: 200 }); await v.page.keyboard.press("Enter"); } },
 
-    { step: "배선", say: "이제 전선을 잇습니다." },
+    { step: "배선", say: "이제 전선을 연결합니다." },
     { say: "빈 곳을 눌러 선택을 풀고", do: (v) => v.nothing() },
     { say: "마우스 휠로 배선할 곳을 확대합니다.", do: (v) => v.look("tn29", "bn29", "a46") },
     { say: "구멍에 마우스를 올리면 내부에서 연결된 구멍이 함께 표시됩니다.", do: (v) => v.point("d31") },
@@ -36,8 +36,8 @@ export default {
     { say: "전류가 돌아가는 자리이고 전압은 0V입니다." },
     { say: "이 줄의 빈 구멍을 누르고 아래쪽 파란 줄을 누르면 전선이 놓입니다.", do: (v) => v.wire("j61", "bn59") },
     { say: "이제 파란 줄 전체가 GND입니다.", do: async (v) => { await v.fit(); await v.look("tn29", "bn29", "a46"); } },
-    { say: "LED의 짧은 다리가 있는 30번 줄도 파란 줄에 잇습니다.", do: (v) => v.wire("e30", "bn29") },
-    { say: "남은 저항 다리는 GP15에 잇습니다. 전선은 주황색으로 하겠습니다." },
+    { say: "LED의 짧은 다리가 있는 30번 줄도 파란 줄에 연결합니다.", do: (v) => v.wire("e30", "bn29") },
+    { say: "남은 저항 다리는 GP15에 연결합니다. 전선은 주황색으로 하겠습니다." },
     { say: "왼쪽 아래에서 색을 선택하고", do: (v) => v.color("#fb8c00") },
     { say: "저항이 있는 35번 줄에서 시작해 빈 곳을 눌러 꺾으면서 GP15에 연결합니다.", do: (v) => v.wire("a35", "a44", [[0, -5], [9, -5]]) },
     { say: "전류가 흐르는 길을 따라가 볼까요?", do: (v) => v.fit() },
