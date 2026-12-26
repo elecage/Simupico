@@ -68,6 +68,8 @@ const PRINTS = {
     "ch45_logic.py": { out: /FIFO 멈춤 1/ },
     "ch47_gates.py": { press: [[1500, "gun:ball", true]], out: /속도 (49|50)\.\d+m\/s/ },
     "ch48_belt.py": { out: /속도 +80\.\dmm\/s/ },
+    "ch48_sensors.py": { seconds: 9, press: [[1500, "motor:good", true]], out: /길이 (29\.9|30\.[01])mm[^]*S2: S1에서 150\.\dmm[^]*S3: S1에서 330\.\dmm/ },
+    "ch48_track.py": { seconds: 11, press: [[2000, "motor:good", true], [4000, "motor:short", true]], out: /'ev': 's2', 'late': -?0\.0[^]*'ev': 'rejected', 'id': 2/ },
     "ch50_dshot_rpm.py": { out: /스로틀 15\.0%: .* 응답 오류 0/ },
     "ch50_rpm_hold.py": { seconds: 5, out: /측정 +(29[89]\d|30[01]\d) rpm/ },
     "ch50_esc_pwm.py": { out: /스로틀 15\.0%/ },

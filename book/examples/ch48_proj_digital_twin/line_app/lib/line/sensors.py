@@ -23,12 +23,11 @@ class Sensors:
 
     def _handler(self, k):
         T, C, W = self.T, self.C, self.W
-        ticks = time.ticks_us
 
         def h(pin):                         # 하드 IRQ: 배열 칸에 정수만 쓴다 (7장)
             w = W[0]
             j = w & (N - 1)
-            T[j] = ticks()
+            T[j] = time.ticks_us()
             C[j] = k * 2 + (1 - pin.value())
             W[0] = (w + 1) & 0xFFFFFF
         return h

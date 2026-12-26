@@ -135,7 +135,7 @@ class Belt:
     def pos_at(self, t_us):
         """시각 t_us의 벨트 위치 [mm]. 기록에서 t_us를 사이에 둔 두 칸을 찾아 직선으로 잇는다."""
         head = self.S[law.HEAD]                             # 복사하지 않고 읽는다. 읽는 동안 가장 오래된 칸만 바뀔 수 있다
-        c = interp(self.T, self.P, head, LOG_N, t_us, time.ticks_diff)
+        c = interp(self.T, self.P, head, LOG_N, t_us, lambda a, b: time.ticks_diff(b, a))
         base = self.base
         return None if c is None else (base + c) * self.cfg["mm_per_count"]
 
