@@ -45,7 +45,7 @@ test("an error marks its line; the REPL answers", async ({ page }) => {
   await expect(output(page)).toContainText("안녕 41");
   await expect(output(page)).toContainText("ZeroDivisionError");
   await expect(page.locator(".cm-error-line")).toHaveText("1 / 0");
-  await expect(page.getByRole("button", { name: "main.py의 3번째 줄에서 오류가 났습니다" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "main.py의 3번째 줄에서 오류가 발생했습니다" })).toBeVisible();
   const input = page.getByLabel("보드로 보낼 글자");
   await input.fill("x + 1");
   await input.press("Enter");

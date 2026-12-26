@@ -30,8 +30,8 @@ export async function problems() {
       taught.set(n, f);
     }
     for (const n of namesIn(s.code ?? "")) if (!taught.has(n)) wrong.push(`${f}: ${n} is not explained`);
-    // (The author's wording: 코드를 작성하다, 수정하다; 선택하다; 연결하다; not 쓰다, 고치다, 고르다, 잇다. No colloquial 돌려 보다, 저절로, 까닭.)
-    for (const x of s.steps) if (/코드[를가]? ?(쓰|쓴|쓸|써|씁)|쓴 코드|고[치칩친쳐칠]|고[르른를릅](?!게)|골[라랐]|(^|\s)(잇[습고는지]|이으|이은 |이을 |이어져|이어집)|돌려 보|저절로|까닭/.test([x.say, ...(x.full?.lines ?? []), ...(x.card?.lines ?? [])].join("\n"))) wrong.push(`${f}: wording: ${x.say}`);
+    // (The author's wording: 코드를 작성하다, 수정하다; 선택하다; 연결하다; 호출하다; 오류가 발생하다; not 쓰다, 고치다, 고르다, 잇다, 부르다, 나다. No colloquial 돌려 보다, 저절로, 까닭.)
+    for (const x of s.steps) if (/코드[를가]? ?(쓰|쓴|쓸|써|씁)|쓴 코드|고[치칩친쳐칠]|고[르른를릅](?!게)|골[라랐]|(^|\s)(잇[습고는지]|이으|이은 |이을 |이어져|이어집)|돌려 보|오류가 나|\)[을를] (부르|불러|부른|씁)|그만두|잘못했|저절로|까닭/.test([x.say, ...(x.full?.lines ?? []), ...(x.card?.lines ?? [])].join("\n"))) wrong.push(`${f}: wording: ${x.say}`);
     // Two sentences with one action: the voice would run ahead of the screen.
     for (const x of s.steps) if (x.do && sentences(x.say ?? "").length > 1) wrong.push(`${f}: more than one sentence for what is done: ${x.say}`);
     for (const x of s.steps) for (const t of x.say ? sentences(x.say) : []) if (unread(t).length) wrong.push(`${f}: how is ${unread(t)} read? ${t}`);

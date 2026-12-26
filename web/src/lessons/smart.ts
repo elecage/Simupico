@@ -111,7 +111,7 @@ export const SMART: Lesson[] = [
     goal: t("보드를 Z축으로 돌린 각도를 0.5초마다 출력하세요. 자이로는 각도가 아니라 1초에 몇 도씩 도는지를 알려 줍니다. 켜고 2초 동안은 보드를 가만히 둡니다."),
     hints: [
       t("짧은 시간마다 gz × 지난 시간(초)을 더해 갑니다. 지난 시간은 time.ticks_diff()로 직접 잽니다."),
-      t("0.01초마다 읽고 출력은 0.5초마다 합니다. 처음에 imu.calibrate()를 부르면 가만히 있어도 각도가 흘러가는 것이 줄어듭니다."),
+      t("0.01초마다 읽고 출력은 0.5초마다 합니다. 처음에 imu.calibrate()를 호출하면 가만히 있어도 각도가 흘러가는 것이 줄어듭니다."),
     ],
     circuit: "imu",
     code: `${IMU}while True:\n    ax, ay, az, gx, gy, gz = imu.read()\n    print(round(gz, 1))\n    time.sleep(0.5)\n`,
@@ -280,10 +280,10 @@ export const SMART: Lesson[] = [
   {
     id: "ch36-1",
     title: t("스스로 설명하는 도구"),
-    goal: t("AI 에이전트가 쓸 도구 서버를 만드세요. GET /tools는 도구 목록을 [{\"name\": \"light\", \"description\": \"…\"}]처럼 알려 줍니다. POST /call로 {\"name\": \"light\", \"args\": {\"on\": true}}가 오면 GP15의 LED를 켜고 끕니다. 모르는 도구를 부르면 {\"error\": \"…\"}로 답합니다."),
+    goal: t("AI 에이전트가 쓸 도구 서버를 만드세요. GET /tools는 도구 목록을 [{\"name\": \"light\", \"description\": \"…\"}]처럼 알려 줍니다. POST /call로 {\"name\": \"light\", \"args\": {\"on\": true}}가 오면 GP15의 LED를 켜고 끕니다. 모르는 도구를 호출하면 {\"error\": \"…\"}로 답합니다."),
     hints: [
       t("에이전트는 설명만 보고 도구를 고릅니다. 무엇을 하고 어떤 인자를 받는지 한 문장으로 적습니다."),
-      t("req.json()이 온 JSON을 사전으로 바꿔 줍니다. 이름이 light가 아니면 오류를 담은 사전을 돌려줍니다. 에이전트는 그 글을 읽고 고쳐서 다시 부릅니다."),
+      t("req.json()이 온 JSON을 사전으로 바꿔 줍니다. 이름이 light가 아니면 오류를 담은 사전을 돌려줍니다. 에이전트는 그 글을 읽고 고쳐서 다시 호출합니다."),
     ],
     circuit: "desk",
     code: `${DESK("SSID, PASSWORD", "")}led = Pin(15, Pin.OUT)\n\n@app.route("GET", "/tools")\ndef list_tools(req):\n    return []\n\n@app.route("POST", "/call")\ndef call(req):\n    body = req.json()\n    print(body)\n    return {"ok": True}\n${SERVE}`,
@@ -293,13 +293,13 @@ export const SMART: Lesson[] = [
     needs: ["led15"],
     checks: [
       { label: t("도구를 이름과 설명으로 알려 준다"), test: answers(4000, [200], (b) => Array.isArray(b) && b.some((x) => x.name === "light" && typeof x.description === "string" && x.description.length >= 5), t("light의 name과 description이 있는 목록이 와야 합니다.")) },
-      { label: t("부르면 LED가 켜지고 꺼진다"), test: first(answers(5000, [200]), during("led15", true, [[5500, 6900]]), answers(9000, [200]), during("led15", false, [[0, 4900], [9500, 11_900]])) },
+      { label: t("호출하면 LED가 켜지고 꺼진다"), test: first(answers(5000, [200]), during("led15", true, [[5500, 6900]]), answers(9000, [200]), during("led15", false, [[0, 4900], [9500, 11_900]])) },
       { label: t("모르는 도구는 오류로 답한다"), test: first(answers(7000, [200, 400, 404], (b) => !!(b as { error?: string }).error, t("error가 있는 답이 와야 합니다.")), during("led15", true, [[7500, 8900]])) },
     ],
   },
   {
     id: "ch36-2",
-    title: t("AI가 잘못 불러도 안전하게"),
+    title: t("AI가 잘못 호출해도 안전하게"),
     goal: t("POST /angle로 {\"deg\": 120}이 오면 GP4의 서보를 그 각도로 돌립니다. 헤더 X-Token이 TOOL_TOKEN과 다르면 401로, deg가 0부터 180까지의 숫자가 아니면 400으로 답하고 서보는 움직이지 않게 하세요."),
     hints: [
       t("req.headers.get(\"x-token\")으로 토큰을 읽습니다. 헤더 이름은 소문자로 바뀌어 있습니다."),
@@ -312,7 +312,7 @@ export const SMART: Lesson[] = [
     script: [POST(4000, "/angle", { deg: 120 }, TOKEN), POST(6000, "/angle", { deg: 500 }, TOKEN), POST(8000, "/angle", { deg: 30 }), POST(10_000, "/angle", { deg: "abc" }, TOKEN), POST(12_000, "/angle", { deg: 45 }, TOKEN)],
     needs: ["servo1"],
     checks: [
-      { label: t("맞게 부르면 움직인다"), test: first(answers(4000, [200]), stands("servo1", 120, [5500]), answers(12_000, [200]), stands("servo1", 45, [13_800])) },
+      { label: t("맞게 호출하면 움직인다"), test: first(answers(4000, [200]), stands("servo1", 120, [5500]), answers(12_000, [200]), stands("servo1", 45, [13_800])) },
       { label: t("이상한 각도는 400으로 막는다"), test: first(answers(6000, [400]), stands("servo1", 120, [7500]), answers(10_000, [400]), stands("servo1", 120, [11_500])) },
       { label: t("토큰이 없으면 401로 막는다"), test: first(answers(8000, [401]), stands("servo1", 120, [9500])) },
     ],
@@ -405,9 +405,9 @@ export const SMART: Lesson[] = [
   {
     id: "ch39-2",
     title: t("마지막 오류를 기억하기"),
-    goal: t("버튼을 누르면 work()에서 오류가 나 프로그램이 멈춥니다. 오류가 나면 이름(ZeroDivisionError)을 파일에 적고 보드를 다시 시작하세요. 다시 켜질 때 적힌 오류가 있으면 한 번 출력하고 지웁니다. LED는 다시 깜빡여야 합니다."),
+    goal: t("버튼을 누르면 work()에서 오류가 발생해 프로그램이 멈춥니다. 오류가 발생하면 이름(ZeroDivisionError)을 파일에 적고 보드를 다시 시작하세요. 다시 켜질 때 적힌 오류가 있으면 한 번 출력하고 지웁니다. LED는 다시 깜빡여야 합니다."),
     hints: [
-      t("except Exception as e로 받아 type(e).__name__을 파일에 적은 다음 machine.reset()을 부릅니다."),
+      t("except Exception as e로 받아 type(e).__name__을 파일에 적은 다음 machine.reset()을 호출합니다."),
       t("프로그램 첫머리에서 파일을 읽어 출력하고 os.remove()로 지웁니다. 파일이 없으면 OSError가 나니 그때는 그냥 넘어갑니다."),
     ],
     circuit: "debug",
@@ -416,7 +416,7 @@ export const SMART: Lesson[] = [
     script: [press(3000, 200), { at: 7000, restart: 500 }],
     needs: ["led15"],
     checks: [
-      { label: t("오류가 나면 다시 시작한다"), test: (r) => { const at = r.raw.starts[1]; return at >= 3000 && at < 4500 ? null : t("보드가 다시 시작하지 않았습니다."); } },
+      { label: t("오류가 발생하면 다시 시작한다"), test: (r) => { const at = r.raw.starts[1]; return at >= 3000 && at < 4500 ? null : t("보드가 다시 시작하지 않았습니다."); } },
       { label: t("다시 켜져서 오류 이름을 출력한다"), test: (r) => (r.lines.some((l) => l.at >= r.raw.starts[1] && l.at < 7000 && l.text.includes("ZeroDivisionError")) ? null : t("다시 켜진 뒤에 ZeroDivisionError가 나오지 않았습니다.")) },
       { label: t("그다음에 켤 때는 나오지 않는다"), test: (r) => (r.raw.starts.length < 3 ? t("보드가 다시 시작하지 않았습니다.") : r.lines.some((l) => l.at >= 7400 && l.text.includes("ZeroDivisionError")) ? t("지난번에 지웠어야 할 오류가 또 나왔습니다.") : null) },
       { label: t("LED가 다시 깜빡인다"), test: (r) => (r.pulses("led15").filter((p) => p.from > 7500).length >= 8 ? null : t("다시 켜진 뒤 LED가 깜빡이지 않습니다.")) },
@@ -458,7 +458,7 @@ export const SMART: Lesson[] = [
     id: "ch50-1",
     title: t("ESC를 무장하고 천천히 올리기"),
     goal: t("ESC는 스로틀 0%를 받은 뒤에야 모터를 돌립니다. 0%를 3초 보내 무장한 다음, 2초에 걸쳐 20%까지 천천히 올리고, 2초 동안 유지했다가 0%로 내리세요."),
-    hints: [t("throttle(0)을 부르고 3초 기다리면 ESC가 무장합니다."), t("0부터 20까지 1씩 올리면서 0.1초씩 쉬면 2초가 걸립니다.")],
+    hints: [t("throttle(0)을 호출하고 3초 기다리면 ESC가 무장합니다."), t("0부터 20까지 1씩 올리면서 0.1초씩 쉬면 2초가 걸립니다.")],
     circuit: "esc",
     code: `from machine import Pin, PWM\nimport time\n\nesc = PWM(Pin(16), freq=50, duty_ns=1_000_000)    # ${t("1000 µs: 0%")}\n\ndef throttle(percent):\n    esc.duty_ns((1000 + 10 * percent) * 1000)\n\nthrottle(20)\ntime.sleep(4)\nthrottle(0)\n`,
     seconds: 10,

@@ -116,7 +116,7 @@ export const NET: Record<string, string> = {
   "시뮬레이터 안에만 있는 텔레그램입니다. 실제 계정이나 서버에는 접속하지 않습니다. 토큰과 chat_id는 secrets.json에 넣어 두었습니다.": "This Telegram exists only in the simulator. It never contacts a real account or server. The token and chat_id are already in secrets.json.",
   "진짜 AI가 아닙니다. 조명, 블라인드, 전열기, 온도, 규칙에 관한 정해 둔 낱말만 찾아 도구를 고르고, 토큰 수와 걸리는 시간은 어림한 값입니다.": "This is not a real AI. It picks a tool by looking for set words about the light, the blind, the heater, the temperature and rules. Token counts and delays are rough estimates.",
   "PC의 에이전트 (36장)": "The agent on the PC (chapter 36)",
-  "피코에서 ch36_tool_server.py를 실행하고 말을 걸면, PC의 에이전트가 피코의 도구를 부릅니다.": "Run ch36_tool_server.py on the Pico and say something: the agent on the PC calls the Pico's tools.",
+  "피코에서 ch36_tool_server.py를 실행하고 말을 걸면, PC의 에이전트가 피코의 도구를 호출합니다.": "Run ch36_tool_server.py on the Pico and say something: the agent on the PC calls the Pico's tools.",
   "LLM이 받은 요청 (46장)": "Requests to the LLM (chapter 46)",
   "Claude API 멈추기": "Stop the Claude API",
   "Claude API 다시 켜기": "Start the Claude API again",
@@ -124,6 +124,6 @@ export const NET: Record<string, string> = {
   "입력 {a}토큰, 출력 {b}토큰": "{a} tokens in, {b} out",
   "피코가 토큰을 받아들이지 않았습니다(401).": "The Pico did not accept the token (401).",
   "연결이 거절되었습니다. 피코에서 도구 서버가 돌고 있는지 확인하세요.": "Connection refused. Check that the tool server is running on the Pico.",
-  "도구를 너무 여러 번 불러 멈췄습니다.": "Stopped after too many tool calls.",
+  "도구를 너무 여러 번 호출해 멈췄습니다.": "Stopped after too many tool calls.",
   "피코와 이야기하지 못했습니다: {what}": "Could not talk to the Pico: {what}",
 };

@@ -27,7 +27,7 @@ test("a failed line is one tap away", async ({ page }) => {
   await typeCode(page, "print('시작')\nnope()\n");
   await runButton(page).tap();
   await page.getByRole("button", { name: "시리얼", exact: true }).tap();
-  await page.getByRole("button", { name: "main.py의 2번째 줄에서 오류가 났습니다" }).tap();
+  await page.getByRole("button", { name: "main.py의 2번째 줄에서 오류가 발생했습니다" }).tap();
   await expect(page.locator(".cm-error-line")).toHaveText("nope()");
   await expect(page.locator(".cm-error-line")).toBeVisible();
 });

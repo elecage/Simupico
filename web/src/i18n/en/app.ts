@@ -103,7 +103,7 @@ export const APP: Record<string, string> = {
   "부품 찾기": "Find a part",
   "{pin}에서 전선을 뺍니다. 연결할 핀을 누르세요.": "A wire from {pin}. Tap the pin to connect it to.",
   "핀을 누르면 전선을 연결하고, 부품이나 전선을 누르면 선택합니다. 선택한 부품은 끌어서 옮깁니다.": "Tap a pin to start a wire, a part or a wire to select it. Drag the selected part to move it.",
-  "{file}의 {line}번째 줄에서 오류가 났습니다": "Error in {file}, line {line}",
+  "{file}의 {line}번째 줄에서 오류가 발생했습니다": "Error in {file}, line {line}",
   "회로": "Circuit",
   "코드": "Code",
   "시리얼": "Serial",

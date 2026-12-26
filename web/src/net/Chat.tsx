@@ -90,7 +90,7 @@ export function Ai({ runner, net }: { runner: Runner; net: NetView }) {
       <p className="hint">{t("진짜 AI가 아닙니다. 조명, 블라인드, 전열기, 온도, 규칙에 관한 정해 둔 낱말만 찾아 도구를 고르고, 토큰 수와 걸리는 시간은 어림한 값입니다.")}</p>
       <h3>{t("PC의 에이전트 (36장)")}</h3>
       <Bubbles count={agent.log.length}>
-        {!agent.log.length && <li className="hint">{t("피코에서 ch36_tool_server.py를 실행하고 말을 걸면, PC의 에이전트가 피코의 도구를 부릅니다.")}</li>}
+        {!agent.log.length && <li className="hint">{t("피코에서 ch36_tool_server.py를 실행하고 말을 걸면, PC의 에이전트가 피코의 도구를 호출합니다.")}</li>}
         {agent.log.map((m, i) => (
           <li key={i} className={m.who === "me" ? "me" : m.who === "agent" ? "them" : "note"}>
             <span>{m.who === "error" ? problem(m.text) : m.text}</span>
@@ -119,5 +119,5 @@ export function Ai({ runner, net }: { runner: Runner; net: NetView }) {
 const problem = (what: string) =>
   what === "HTTP 401" ? t("피코가 토큰을 받아들이지 않았습니다(401).")
   : what === "refused" ? t("연결이 거절되었습니다. 피코에서 도구 서버가 돌고 있는지 확인하세요.")
-  : what === "steps" ? t("도구를 너무 여러 번 불러 멈췄습니다.")
+  : what === "steps" ? t("도구를 너무 여러 번 호출해 멈췄습니다.")
   : t("피코와 이야기하지 못했습니다: {what}", { what });

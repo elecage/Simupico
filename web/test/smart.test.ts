@@ -53,7 +53,7 @@ const CASES: Record<string, Case> = {
   "ch35-2": { right: [[ZERO('zero = load_json("/zero.json", 0)\n')]], wrong: [[ZERO("zero = 0\n"), /^전원을 껐다 켜도 남는다/]] },
   "ch36-1": {
     right: [[TOOLS(`    if body["name"] != "light":\n        return {"error": "no such tool"}\n${LIGHT}`)]],
-    wrong: [[TOOLS(LIGHT), /^모르는 도구는 오류로 답한다/], [TOOLS('    if body["name"] != "light":\n        return {"error": "no such tool"}\n    led.on()\n    return {"ok": True}\n'), /^부르면 LED가/]],
+    wrong: [[TOOLS(LIGHT), /^모르는 도구는 오류로 답한다/], [TOOLS('    if body["name"] != "light":\n        return {"error": "no such tool"}\n    led.on()\n    return {"ok": True}\n'), /^호출하면 LED가/]],
   },
   "ch36-2": {
     right: [[SAFE(TOKEN, RANGE)]],

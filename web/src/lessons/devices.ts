@@ -206,7 +206,7 @@ while True:
     goal: t("켜지면 먼저 /sd/log.csv에 몇 줄이 있는지 출력하고, 그 뒤로 0.5초마다 한 줄씩 덧붙이세요. 언제 전원이 끊겨도 그때까지 쓴 줄은 남아야 합니다."),
     hints: [
       t("open(path, \"a\")는 있던 내용 뒤에 이어 씁니다. \"w\"로 열면 앞의 기록이 지워집니다."),
-      t("write()한 내용은 메모리에 모였다가 나중에 카드로 갑니다. 한 줄마다 파일을 닫거나 f.flush()를 부르면 바로 저장됩니다."),
+      t("write()한 내용은 메모리에 모였다가 나중에 카드로 갑니다. 한 줄마다 파일을 닫거나 f.flush()를 호출하면 바로 저장됩니다."),
     ],
     circuit: "sd",
     code: `${SD}PATH = "/sd/log.csv"\n\nf = open(PATH, "w")\nwhile True:\n    f.write("{}\\n".format(time.ticks_ms()))\n    time.sleep(0.5)\n`,
@@ -239,7 +239,7 @@ while True:
     goal: t("OLED의 세로 32~47줄에 왼쪽 끝에서 시작하는 꽉 찬 막대를 그리세요. 길이는 GP26의 가변저항을 따라 0에서 화면 폭 전체(128)까지 바뀝니다. 돌리면 0.3초 안에 따라와야 합니다."),
     hints: [
       t("fill_rect(x, y, 폭, 높이, 1)이 꽉 찬 사각형입니다. 폭은 값 * 128 // 65535로 구합니다."),
-      t("막대가 짧아질 때 앞의 그림이 남지 않게, 그리기 전에 oled.fill(0)으로 지웁니다. show()를 불러야 화면에 나옵니다."),
+      t("막대가 짧아질 때 앞의 그림이 남지 않게, 그리기 전에 oled.fill(0)으로 지웁니다. show()를 호출해야 화면에 나옵니다."),
     ],
     circuit: "oled",
     code: `${OLED}pot = ADC(26)\n\noled.fill_rect(0, 32, 40, 16, 1)\noled.show()\n`,
@@ -366,8 +366,8 @@ while True:
     title: t("색으로 보는 온도"),
     goal: t("GP8의 DS18B20으로 온도를 재서 GP22의 NeoPixel 8개를 모두 한 색으로 켜세요. 18도보다 낮으면 파랑, 26도보다 높으면 빨강, 그 사이는 초록입니다. 눈부시지 않게 어느 색이든 값이 60을 넘지 않게 합니다."),
     hints: [
-      t("ds.convert_temp()를 부르고 0.75초 기다린 뒤 ds.read_temp(rom)으로 읽습니다."),
-      t("np.fill((0, 40, 0))은 여덟 개를 모두 초록으로 정합니다. np.write()를 불러야 LED로 나갑니다."),
+      t("ds.convert_temp()를 호출하고 0.75초 기다린 뒤 ds.read_temp(rom)으로 읽습니다."),
+      t("np.fill((0, 40, 0))은 여덟 개를 모두 초록으로 정합니다. np.write()를 호출해야 LED로 나갑니다."),
     ],
     circuit: "sensors",
     code: `from machine import Pin\nimport ds18x20\nimport neopixel\nimport onewire\nimport time\n\nds = ds18x20.DS18X20(onewire.OneWire(Pin(8)))\nrom = ds.scan()[0]\nnp = neopixel.NeoPixel(Pin(22), 8)\n\n${here}`,
@@ -434,7 +434,7 @@ while True:
     id: "ch17-2",
     title: t("천천히 여는 문"),
     goal: t("서보를 0도에 두었다가, 시작하고 1초 뒤부터 3초에 걸쳐 고르게 180도까지 돌리세요. 한 번에 확 돌면 안 됩니다."),
-    hints: [t("angle(180)을 한 번 부르면 서보가 낼 수 있는 가장 빠른 속도로 돕니다. 1도씩 나누어 보냅니다."), t("180도를 3초에 가려면 1도에 3000 / 180, 약 17 ms입니다.")],
+    hints: [t("angle(180)을 한 번 호출하면 서보가 낼 수 있는 가장 빠른 속도로 돕니다. 1도씩 나누어 보냅니다."), t("180도를 3초에 가려면 1도에 3000 / 180, 약 17 ms입니다.")],
     circuit: "servo",
     code: `from servo import Servo\nimport time\n\ndoor = Servo(4)\ndoor.angle(0)\ntime.sleep(1)\ndoor.angle(180)\n`,
     seconds: 6,
@@ -767,7 +767,7 @@ while True:
           return bad === undefined ? null : t("{n}초마다 되풀이합니다.", { n: s(bad) });
         },
       },
-      { label: t("꺼진 동안 lightsleep으로 잔다"), test: uses(/lightsleep\(\s*[\w(]/, t("lightsleep()을 부르는 곳이 보이지 않습니다.")) },
+      { label: t("꺼진 동안 lightsleep으로 잔다"), test: uses(/lightsleep\(\s*[\w(]/, t("lightsleep()을 호출하는 곳이 보이지 않습니다.")) },
     ],
   },
   {

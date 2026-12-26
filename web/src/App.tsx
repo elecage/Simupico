@@ -431,7 +431,7 @@ export function App() {
         <div className="side-console" hidden={narrow && view !== "console"}>
           <Console
             runner={runner}
-            error={failed ? t("{file}의 {line}번째 줄에서 오류가 났습니다", { file: failed.path, line: failed.line }) : null}
+            error={failed ? t("{file}의 {line}번째 줄에서 오류가 발생했습니다", { file: failed.path, line: failed.line }) : null}
             onError={() => showError(true)}
           />
         </div>

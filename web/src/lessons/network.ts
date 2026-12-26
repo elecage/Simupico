@@ -77,8 +77,8 @@ export const NETWORK: Lesson[] = [
     title: t("멈추면 스스로 다시 켜지기"),
     goal: t("이 프로그램은 버튼을 누르고 있으면 멈춥니다. 센서가 답하지 않아 while 문을 빠져나오지 못하는 고장을 흉내 낸 것입니다. 워치독을 달아, 3초 넘게 멈추면 보드가 스스로 다시 시작하게 하세요. 잘 돌고 있을 때는 다시 시작하면 안 됩니다."),
     hints: [
-      t("machine.WDT(timeout=2000)을 한 번 만들면 그때부터 2초 안에 feed()를 불러야 합니다."),
-      t("feed()는 깜빡임이 한 번 돌 때마다 부릅니다. 멈추는 while 안에서 부르면 멈춘 것을 알아챌 수 없습니다."),
+      t("machine.WDT(timeout=2000)을 한 번 만들면 그때부터 2초 안에 feed()를 호출해야 합니다."),
+      t("feed()는 깜빡임이 한 번 돌 때마다 호출합니다. 멈추는 while 안에서 호출하면 멈춘 것을 알아챌 수 없습니다."),
     ],
     circuit: "button",
     code: `from machine import Pin\nimport time\n\nled = Pin(15, Pin.OUT)\n${button}\nwhile True:\n    led.toggle()\n    time.sleep(0.25)\n    while button.value() == 0:    # ${t("고장 흉내: 여기서 멈춘다")}\n        pass\n`,
@@ -95,7 +95,7 @@ export const NETWORK: Lesson[] = [
     id: "ch23-2",
     title: t("엉뚱한 말에도 멈추지 않기"),
     goal: t("한 줄에 하나씩 정수를 받아 지금까지의 합을 출력하는 프로그램입니다. 지금은 숫자가 아닌 글자를 넣으면 오류로 끝납니다. 그럴 때는 '숫자가 아닙니다'를 출력하고, 합은 그대로 둔 채 다음 줄을 기다리게 하세요."),
-    hints: [t("int()는 숫자가 아닌 글자를 받으면 ValueError를 냅니다."), t("try 안에서 int()를 부르고 except ValueError에서 안내를 출력합니다. 합에 더하는 일은 오류가 없을 때만 합니다.")],
+    hints: [t("int()는 숫자가 아닌 글자를 받으면 ValueError를 냅니다."), t("try 안에서 int()를 호출하고 except ValueError에서 안내를 출력합니다. 합에 더하는 일은 오류가 없을 때만 합니다.")],
     circuit: "button",
     code: `total = 0\nwhile True:\n    total += int(input())\n    print(total)\n`,
     seconds: 7,
@@ -108,10 +108,10 @@ export const NETWORK: Lesson[] = [
   {
     id: "ch23-3",
     title: t("모두 살아 있을 때만"),
-    goal: t("태스크 둘이 함께 도는 프로그램에서 버튼을 누르면 sensor 태스크만 죽습니다. 지금은 blink 태스크가 워치독에 feed()를 불러서 보드는 멀쩡한 줄 압니다. 두 태스크가 모두 살아 있을 때만 feed()를 부르게 고쳐, 하나라도 죽으면 5초 안에 다시 시작하게 하세요."),
+    goal: t("태스크 둘이 함께 도는 프로그램에서 버튼을 누르면 sensor 태스크만 죽습니다. 지금은 blink 태스크가 워치독에 feed()를 호출해서 보드는 멀쩡한 줄 압니다. 두 태스크가 모두 살아 있을 때만 feed()를 호출하게 고쳐, 하나라도 죽으면 5초 안에 다시 시작하게 하세요."),
     hints: [
       t("태스크마다 '살아 있음'을 적는 자리를 하나씩 둡니다. 예: alive = {\"blink\": False, \"sensor\": False}. 각 태스크는 한 바퀴 돌 때마다 자기 자리를 True로 바꿉니다."),
-      t("셋째 태스크가 1초마다 모두 True인지 보고, 그렇다면 feed()를 부른 다음 모두 False로 되돌립니다."),
+      t("셋째 태스크가 1초마다 모두 True인지 보고, 그렇다면 feed()를 호출한 다음 모두 False로 되돌립니다."),
     ],
     circuit: "button",
     code: `from machine import Pin, WDT\nimport asyncio\n\nled = Pin(15, Pin.OUT)\n${button}wdt = WDT(timeout=3000)\n\nasync def blink():\n    while True:\n        led.toggle()\n        wdt.feed()\n        await asyncio.sleep_ms(300)\n\nasync def sensor():\n    while button.value():    # ${t("고장 흉내: 누르면 이 태스크만 끝난다")}\n        await asyncio.sleep_ms(50)\n\nasync def main():\n    asyncio.create_task(sensor())\n    await blink()\n\nasyncio.run(main())\n`,
@@ -131,7 +131,7 @@ export const NETWORK: Lesson[] = [
     goal: t("Wi-Fi에 접속해 있는 동안만 GP15의 LED를 켜세요. 공유기가 꺼지면 LED도 꺼지고, 공유기가 돌아오면 스스로 다시 접속해 LED를 켭니다."),
     hints: [
       t("접속한 뒤에도 wlan.isconnected()를 되풀이해서 봅니다. 공유기가 꺼진 것을 알아채는 데 3초쯤 걸립니다."),
-      t("wifi.connect()는 접속하지 못하면 wifi.WifiError를 냅니다. try로 받고 1초 쉰 다음 다시 부릅니다."),
+      t("wifi.connect()는 접속하지 못하면 wifi.WifiError를 냅니다. try로 받고 1초 쉰 다음 다시 호출합니다."),
     ],
     circuit: "button",
     code: `${WIFI}led = Pin(15, Pin.OUT)\n\nwlan = wifi.connect(SSID, PASSWORD)\nled.on()\nwhile True:\n    time.sleep(1)\n`,
@@ -279,7 +279,7 @@ export const NETWORK: Lesson[] = [
     goal: t("토픽 room/lamp/set으로 ON이나 OFF가 오면 GP15의 LED를 그대로 바꾸고, GP17의 버튼을 누르면 LED를 뒤집으세요. 어느 쪽으로 바뀌든 새 상태를 room/lamp에 ON이나 OFF로 발행합니다. 나중에 접속한 앱도 상태를 알 수 있게 retain으로 남깁니다."),
     hints: [
       t("받은 msg는 bytes이므로 msg == b\"ON\"처럼 비교합니다."),
-      t("LED를 바꾸고 상태를 발행하는 일을 함수 하나로 만들어 두 곳에서 부릅니다. publish()의 셋째 인자가 True이면 retain입니다."),
+      t("LED를 바꾸고 상태를 발행하는 일을 함수 하나로 만들어 두 곳에서 호출합니다. publish()의 셋째 인자가 True이면 retain입니다."),
     ],
     circuit: "button",
     code: LAMP,

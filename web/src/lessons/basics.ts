@@ -403,7 +403,7 @@ export const BASICS: Lesson[] = [
     id: "ch09-3",
     title: t("딩동 초인종"),
     goal: t("버튼을 누르면 GP18의 부저가 미(659 Hz)와 도(523 Hz)를 차례로 0.4초쯤씩 울리고 조용해지게 하세요. 누를 때마다 한 번씩 울립니다."),
-    hints: [t("PWM의 freq()로 음높이를, duty_u16(32768)로 소리를 냅니다. duty_u16(0)이면 조용합니다."), t("소리 내기를 함수 하나로 묶고, 버튼이 방금 눌렸을 때 부릅니다.")],
+    hints: [t("PWM의 freq()로 음높이를, duty_u16(32768)로 소리를 냅니다. duty_u16(0)이면 조용합니다."), t("소리 내기를 함수 하나로 묶고, 버튼이 방금 눌렸을 때 호출합니다.")],
     circuit: "pwm",
     code: `from machine import Pin, PWM\nimport time\n\nbutton = Pin(17, Pin.IN, Pin.PULL_UP)    # ${t("누르면 0")}\nbuzzer = PWM(Pin(18), freq=659, duty_u16=0)\n\n${here}`,
     seconds: 7,
