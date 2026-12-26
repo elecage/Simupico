@@ -30,8 +30,7 @@ function overlay({ bar, steps }) {
     @keyframes ring { to { box-shadow: 0 0 0 10px #f59e0b22 } }
     #vid .card { position: absolute; left: 190px; top: 84px; width: 610px; box-sizing: border-box; padding: 20px 26px 22px; border-radius: 16px; background: #10231ff5; box-shadow: 0 12px 40px #0006; animation: in .25s ease-out; }
     @keyframes in { from { transform: translateY(14px); opacity: 0 } }
-    #vid .card h2 { margin: 0 0 4px; font-size: 15px; color: #2dd4a7; font-weight: 700; }
-    #vid .card code { display: block; margin: 6px 0 12px; font: 600 25px/1.4 "DejaVu Sans Mono", "Noto Sans Mono CJK KR", monospace; color: #fde68a; white-space: pre-wrap; }
+    #vid .card code { display: block; margin: 0 0 12px; font: 600 25px/1.4 "DejaVu Sans Mono", "Noto Sans Mono CJK KR", monospace; color: #fde68a; white-space: pre-wrap; }
     #vid .card p { margin: 7px 0 0; font-size: 20px; line-height: 1.45; word-break: keep-all; }
     #vid .full { position: absolute; inset: 0; background: linear-gradient(135deg, #0b3b31, #10231f 70%); display: flex; flex-direction: column; justify-content: center; padding: 0 110px ${bar}px; box-sizing: border-box; }
     #vid .full small { font-size: 22px; color: #2dd4a7; font-weight: 700; }
@@ -75,7 +74,7 @@ function overlay({ bar, steps }) {
         const el = q(".card");
         el.hidden = true;
         if (!c) return;
-        el.replaceChildren(...[["h2", c.title], ["code", c.code], ...(c.lines ?? []).map((l) => ["p", l])].filter((x) => x[1]).map(([tag, t]) => Object.assign(document.createElement(tag), { textContent: t })));
+        el.replaceChildren(...[["code", c.code], ...(c.lines ?? []).map((l) => ["p", l])].filter((x) => x[1]).map(([tag, t]) => Object.assign(document.createElement(tag), { textContent: t })));
         el.style.left = c.left === undefined ? "" : `${c.left}px`;
         void el.offsetWidth;
         el.hidden = false;
