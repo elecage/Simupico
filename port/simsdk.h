@@ -123,11 +123,14 @@ uint32_t clock_get_hz(enum clock_index clk);
 bool set_sys_clock_khz(uint32_t khz, bool required);
 
 // Time --------------------------------------------------------------------
+// Reading the clock takes time, so that loops watching it make progress.
 static inline uint64_t time_us_64(void) {
+    ++sim_ops;
+    sim_poll();
     return sim_time_us();
 }
 static inline uint32_t time_us_32(void) {
-    return (uint32_t)sim_time_us();
+    return (uint32_t)time_us_64();
 }
 struct alarm_pool;
 typedef int32_t alarm_id_t;

@@ -30,8 +30,8 @@ time.sleep(1)
 t.deinit()
 print(n, time.ticks_diff(time.ticks_ms(), a))`);
     assert.equal(text, "10 1000\n");
-    assert.equal(host.led.length, 10);
-    assert.ok(Math.abs(host.led[1][0] - host.led[0][0] - 100) < 0.1);
+    assert.equal(host.leds.length, 10);
+    assert.ok(Math.abs(host.leds[1][0] - host.leds[0][0] - 100) < 0.1);
 });
 
 test("keeps live objects through many collections", async () => {

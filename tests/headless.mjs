@@ -1,66 +1,77 @@
 // Runs a program on the simulated board without a page, in virtual time.
-const { default: createSimupico } = await import(`../port/${process.env.SIMUPICO_BUILD ?? "build"}/simupico.mjs`);
+import fs from "node:fs";
+import { BoardHost } from "../host/board-host.mjs";
+import initBoard, { Board } from "../crates/board/pkg/simupico_board.js";
 
-/** The simplest board: nothing attached, pins follow their drivers and pulls. */
-export class BareHost {
-    constructor(files, limitNs) {
-        this.files = files;
+const { default: createSimupico } = await import(`../port/${process.env.SIMUPICO_BUILD ?? "build"}/simupico.mjs`);
+await initBoard({ module_or_path: fs.readFileSync(new URL("../crates/board/pkg/simupico_board_bg.wasm", import.meta.url)) });
+
+const PROMPT = "\r\n>>> ";
+
+class HeadlessHost extends BoardHost {
+    constructor(board, files, limitNs, script) {
+        super(board, files);
         this.limitNs = limitNs;
+        this.script = [...script].sort((a, b) => a.at - b.at);
         this.out = "";
-        this.done = new Promise((resolve) => (this.finish = resolve));
+        this.leds = [];
         this.decoder = new TextDecoder();
-        this.calls = { pins: 0, i2c: 0, spi: 0, yield: 0, bitstream: 0 };
-        this.led = [];
-        this.pwms = new Map();
+        this.done = new Promise((resolve) => (this.finish = resolve));
     }
-    get pinWords() {
-        const at = this.module._sim_pins >> 2;
-        return this.module.HEAPU32.subarray(at, at + 6);
+    onLed(now, on) {
+        this.leds.push([now / 1e6, on]);
     }
-    advance() { return Infinity; }
-    pins(now) {
-        this.calls.pins++;
-        const w = this.pinWords;
-        w[4] = ((w[0] & w[1]) | (~w[1] & w[2])) & 0x3fffffff;
-        if ((this.led.at(-1)?.[1] ?? 0) !== w[5]) {
-            this.led.push([now / 1e6, w[5]]);
-        }
-        return Infinity;
-    }
-    uartTx() { return Infinity; }
-    pwm(now, pin, hz, duty) { this.pwms.set(pin, { hz, duty }); }
-    adc(now, ch) { return ch === 4 || ch === 8 ? 890 : 2048; }
-    i2c() { this.calls.i2c++; return -1; }
-    spi(now, bus, src, dst) { this.calls.spi++; dst?.fill(0xff); }
-    bitstream() { this.calls.bitstream++; }
     stdout(bytes) {
-        const text = this.decoder.decode(bytes, { stream: true });
-        this.out += text;
+        this.out += this.decoder.decode(bytes, { stream: true });
         // Back at the prompt: the program has ended.
-        if (this.out.endsWith("\r\n>>> ")) this.finish("prompt");
+        if (this.out.endsWith(PROMPT)) {
+            this.finish("prompt");
+        }
     }
     yield(now) {
-        this.calls.yield++;
-        this.now = now;
+        while (this.script.length && this.script[0].at * 1e6 <= now) {
+            this.script.shift().do(this);
+            this.poke();
+        }
         if (now >= this.limitNs) {
             this.finish("time");
             return new Promise(() => {});
         }
-        return this.limitNs;
+        return Math.min(this.limitNs, (this.script[0]?.at ?? Infinity) * 1e6);
     }
-    reboot(cause) { this.finish(`reboot ${cause}`); }
+    reboot(cause) {
+        this.finish(`reboot ${cause}`);
+    }
 }
 
-const enc = (s) => (typeof s === "string" ? new TextEncoder().encode(s) : s);
+const bytes = (data) => (typeof data === "string" ? new TextEncoder().encode(data) : data);
 
-export async function run(files, { seconds = 5, Host = BareHost } = {}) {
-    const host = new Host(Object.entries(files).map(([path, data]) => ({ path, data: enc(data) })), seconds * 1e9);
-    const module = await createSimupico({ host });
-    host.module = module;
+/**
+ * `wires` are pairs like ["mcu.GP15", "r1.1"], `parts` maps ids to
+ * [kind, properties], `script` holds things to do at a time in ms.
+ */
+export async function run(files, { seconds = 5, parts = {}, wires = [], script = [] } = {}) {
+    const board = new Board();
+    const pin = (s) => ({ part: s.slice(0, s.indexOf(".")), pin: s.slice(s.indexOf(".") + 1) });
+    const circuit = {
+        parts: [
+            { id: "mcu", kind: "pico-2-w", props: {} },
+            ...Object.entries(parts).map(([id, [kind, props = {}]]) => ({ id, kind, props })),
+        ],
+        wires: wires.map(([a, b]) => ({ a: pin(a), b: pin(b) })),
+    };
+    board.setCircuit(JSON.stringify(circuit), "{}", "{}");
+    const list = Object.entries(files).map(([path, data]) => ({ path, data: bytes(data) }));
+    const host = new HeadlessHost(board, list, seconds * 1e9, script);
+    host.module = await createSimupico({ host });
     const started = performance.now();
     let failure;
-    module.ccall("sim_main", null, ["number", "number"], [1, 12345], { async: true })
-        .catch((e) => { failure = e; host.finish("crash"); });
+    host.module
+        .ccall("sim_main", null, ["number", "number"], [1, 12345], { async: true })
+        .catch((e) => {
+            failure = e;
+            host.finish("crash");
+        });
     const end = await host.done;
-    return { end, out: host.out, host, failure, wallMs: performance.now() - started };
+    return { end, out: host.out, host, board, failure, wallMs: performance.now() - started };
 }

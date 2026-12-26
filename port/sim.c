@@ -200,9 +200,10 @@ static uint64_t uart_tx_event(uart_inst_t *u) {
     return u->tx_free_at_ns > ahead ? u->tx_free_at_ns - ahead : 0;
 }
 
-// The receive timeout: 32 bit times of silence with bytes in the FIFO.
+// The receive timeout: 32 bit times of silence with bytes in the FIFO. It
+// comes once, until another byte arrives.
 static uint64_t uart_rx_event(uart_inst_t *u) {
-    if (!u->rx_len || (u->regs.mis & UART_UARTMIS_RTMIS_BITS)) {
+    if (!u->rx_len || u->rx_last_ns == NEVER) {
         return NEVER;
     }
     return u->rx_last_ns + 32000000000ull / (u->baud ? u->baud : 115200);
@@ -246,6 +247,7 @@ static void handle_events(uint64_t now) {
             uart_raise(u, UART_UARTMIS_TXMIS_BITS);
         }
         if (uart_rx_event(u) <= now) {
+            u->rx_last_ns = NEVER;
             uart_raise(u, UART_UARTMIS_RTMIS_BITS);
         }
     }

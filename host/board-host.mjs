@@ -1,0 +1,103 @@
+// Joins the two WebAssembly modules: MicroPython (port/) calls these methods,
+// which are the functions of port/simhost.h, and the board (crates/board)
+// answers. The page and the tests both use it.
+
+const RX_PIN = 1;
+const RX_BAUD = 2;
+
+export class BoardHost {
+    /**
+     * @param {import("../crates/board/pkg/simupico_board.js").Board} board
+     * @param {{path: string, data: Uint8Array}[]} files written before boot.py
+     */
+    constructor(board, files) {
+        this.board = board;
+        this.files = files;
+        /** The MicroPython module; set once it is instantiated. */
+        this.module = undefined;
+        this.now = 0;
+        this.led = false;
+    }
+
+    // Views are taken anew each time: they die when the memory grows.
+    #words() {
+        const at = this.module._sim_pins >> 2;
+        return this.module.HEAPU32.subarray(at, at + 6);
+    }
+
+    #settle(next) {
+        for (let b; (b = this.board.takeUart()) >= 0; ) {
+            this.module._sim_uart_rx(b >> 16, b & 0xffff, this.now);
+        }
+        this.#words()[4] = this.board.inputs();
+        return next;
+    }
+
+    /** Something outside the program changed: let the pins see it. */
+    poke() {
+        this.#settle(0);
+    }
+
+    advance(now) {
+        this.now = now;
+        return this.#settle(this.board.advance(now));
+    }
+
+    pins(now) {
+        this.now = now;
+        const words = this.#words();
+        const func = this.module._sim_pins + 24;
+        const next = this.board.pins(now, words.slice(0, 4), this.module.HEAPU8.slice(func, func + 32));
+        const led = (words[5] & 1) !== 0;
+        if (led !== this.led) {
+            this.led = led;
+            this.onLed(now, led);
+        }
+        return this.#settle(next);
+    }
+
+    uartTx(done, id, pin, baud, byte) {
+        for (const u of [0, 1]) {
+            this.board.uartRx(u, this.module._sim_uart_info(u, RX_PIN), this.module._sim_uart_info(u, RX_BAUD));
+        }
+        this.onUart(done, id, byte);
+        return this.board.uartTx(done, pin, baud, byte);
+    }
+
+    pwm(now, pin, hz, duty) {
+        this.board.pwm(now, pin, hz, duty);
+    }
+
+    adc(now, channel) {
+        return this.board.adc(now, channel);
+    }
+
+    i2c(now, { scl, sda, hz }, addr, flags, buf) {
+        if ((flags & 1) === 0) {
+            return this.board.i2c(now, scl, sda, hz, addr, flags, buf.slice());
+        }
+        // Reads come back through a copy: `buf` is in the other module's memory.
+        const copy = new Uint8Array(buf.length);
+        const n = this.board.i2c(now, scl, sda, hz, addr, flags, copy);
+        buf.set(copy);
+        return n;
+    }
+
+    spi(now, { sck, mosi, miso, hz, mode }, src, dst) {
+        const got = this.board.spi(now, sck, mosi, miso, hz, mode, src.slice());
+        dst?.set(got);
+    }
+
+    bitstream(now, pin, timing, data) {
+        this.board.bitstream(now, pin, timing.slice(), data.slice());
+    }
+
+    // For the page or a test to override.
+    onLed(_now, _on) {}
+    onUart(_now, _id, _byte) {}
+    stdout(_bytes) {}
+    yield(now) {
+        return now + 5e6;
+    }
+    reboot(_cause, _sleepMs) {}
+}
