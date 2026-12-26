@@ -338,4 +338,5 @@ export const PARTS: Record<string, string> = {
   "온습도 센서 (DHT22/DHT11)": "Temperature & humidity sensor (DHT22/DHT11)",
   "단선 통신. MCU가 DATA를 Low로 잡았다 놓으면(DHT22 1 ms 이상, DHT11 18 ms 이상) 센서가 80 µs Low, 80 µs High 후 40비트(습도 16, 온도 16, 체크섬 8)를 보냅니다. 비트마다 50 µs Low 뒤 High가 약 27 µs면 0, 70 µs면 1. 모듈에 10 kΩ 풀업이 있습니다. 센서를 누르고 있으면 손가락 체온(약 {finger} °C)과 입김(습도 {breath} %)으로 값이 오르고, 떼면 원래대로 돌아옵니다.":
     "Single-wire protocol. When the MCU pulls DATA Low and releases it (DHT22 1 ms or more, DHT11 18 ms or more), the sensor answers with 80 µs Low, 80 µs High, then sends 40 bits (humidity 16, temperature 16, checksum 8). Each bit is 50 µs Low followed by High: about 27 µs means 0, 70 µs means 1. The module has a 10 kΩ pull-up. Hold the sensor down and your fingertip (about {finger} °C) and breath (humidity {breath} %) raise the readings; let go and they return.",
+  "칩 온도": "Chip temperature",
 };

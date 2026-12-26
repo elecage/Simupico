@@ -103,6 +103,7 @@ has("ecg", { GP26: ["ecg.OUTPUT"], GP18: ["ecg.LO+"], GP19: ["ecg.LO-"] });
 has("position", { GP16: ["sw16.2a", "sw16.2b"], GP6: ["driver.PWMA"], GP18: ["motor.A"], GP19: ["motor.B"] });
 has("arm", { GP10: ["servo1.SIG"], GP11: ["servo2.SIG"], GP12: ["servo3.SIG"], GP13: ["servo4.SIG"] });
 has("desk", { GP15: ["r15.2"], GP17: ["sw17.2a", "sw17.2b"], GP4: ["servo1.SIG"], "(dc.+,servo1.V+)": ["dc.+", "servo1.V+"] });
+has("debug", { GP15: ["r15.2"], GP17: ["sw17.2a", "sw17.2b"], GP20: ["aht20.SDA"], GP21: ["aht20.SCL"] });
 has("envmon", { GP15: ["r15.2"], GP17: ["sw17.2a", "sw17.2b"], GP20: ["aht20.SDA", "oled.SDA"], GP21: ["aht20.SCL", "oled.SCL"], GP27: ["ldr.1", "r10k.2"] });
 has("node", { GP17: ["sw17.2a", "sw17.2b"], GP20: ["aht20.SDA"], GP21: ["aht20.SCL"], GP28: ["r1.2", "r2.1"], "(dc.+,r1.1)": ["dc.+", "r1.1"] });
 has("hall", {

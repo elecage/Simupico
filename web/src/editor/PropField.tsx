@@ -12,6 +12,7 @@ export const PROP_LABEL: Record<string, string> = {
   common: t("공통 단자"),
   address: t("I2C 주소"),
   size: t("카드 용량 (MB)"),
+  clock: t("시작할 때 시계 (2021: 전원만 켬 · Thonny: PC 시각에 맞춤)"),
   model: t("모델"),
   layout: t("모양"),
   count: t("LED 수"),

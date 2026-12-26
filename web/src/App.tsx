@@ -93,8 +93,8 @@ export function App() {
       if (wanted) {
         try {
           for (const c of await bookIndex()) {
-            const p = c.programs.find((q) => q.entry === wanted || q.entry === `${wanted}.py`);
-            if (p) first = fresh(await openProgram(c, p), p.entry);
+            const p = c.programs.find((q) => q.entry === wanted || q.entry === `${wanted}.py` || q.app === wanted);
+            if (p) first = fresh(await openProgram(c, p), p.app ?? p.entry);
           }
           if (!first && !gone) setNotice(t("교재에 {name|이/가} 없습니다.", { name: wanted }));
         } catch (e) {

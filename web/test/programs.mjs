@@ -72,6 +72,9 @@ const PRINTS = {
     "ch48_track.py": { seconds: 11, press: [[2000, "motor:good", true], [4000, "motor:short", true]], out: /'ev': 's2', 'late': -?0\.0[^]*'ev': 'rejected', 'id': 2/ },
     "ch50_dshot_rpm.py": { out: /스로틀 15\.0%: .* 응답 오류 0/ },
     "ch50_rpm_hold.py": { seconds: 5, out: /측정 +(29[89]\d|30[01]\d) rpm/ },
+    "ch39_selftest.py": { out: /AHT20/ },
+    "ch46_llm.py": { seconds: 40, out: /조명을 켰다\.[^]*지금 온도는/ },
+    "ch46_resources.py": { seconds: 15, out: /simupico_bot/ },
     "ch50_esc_pwm.py": { out: /스로틀 15\.0%/ },
 };
 const read = (f) => fs.readFileSync(new URL(f, OUT));

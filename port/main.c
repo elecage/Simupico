@@ -186,14 +186,15 @@ static void write_boot_files(void) {
 
 // `program`, if not empty, runs once after boot.py in place of main.py and
 // then gives way to the prompt, as when an editor runs a file on the board.
-void EMSCRIPTEN_KEEPALIVE sim_main(int cause, uint32_t seed, const char *program) {
+void EMSCRIPTEN_KEEPALIVE sim_main(int cause, uint32_t seed, const char *program, double clock) {
     int here;
     sim_stack_top = (void *)(((uintptr_t)&here + 63) & ~15);
     sim_reset_cause = cause;
     random_state = seed ? seed : 1;
     sim_reset_hw();
 
-    struct timespec ts = {.tv_sec = timeutils_seconds_since_epoch(2021, 1, 1, 0, 0, 0)};
+    // `clock` (Unix time) is what an editor on the PC set the board to; 0 when nobody did.
+    struct timespec ts = {.tv_sec = clock > 0 ? (time_t)clock : timeutils_seconds_since_epoch(2021, 1, 1, 0, 0, 0)};
     aon_timer_start(&ts);
     mp_hal_time_ns_set_from_rtc();
     sim_wifi_init();

@@ -14,7 +14,7 @@ type Props = Record<string, string | number>;
 class Bench {
   parts: PlacedPart[] = [
     { id: "bb1", kind: "breadboard-full", x: 0, y: 0, props: {} },
-    { id: "pico", kind: "pico-2-w", x: PICO_X, y: PICO_Y, props: {} },
+    { id: "pico", kind: "pico-2-w", x: PICO_X, y: PICO_Y, props: { ...PART_BY_KIND["pico-2-w"].props } },
   ];
   wires: WireModel[] = [];
   #lanes = { top: 0, bottom: 0 };
@@ -491,6 +491,11 @@ export const CIRCUITS: Record<string, (b: Bench) => void> = {
     b.wire("servo1.GND", b.rail("tn", 50), BLACK);
     b.wire("servo1.V+", b.rail("tp", 51), RED);
     b.toPico("servo1.SIG", "GP4", ORANGE);
+  },
+  // Chapter 39: something to look for faults in.
+  debug: (b) => {
+    ledAndButton(b);
+    b.climate(33);
   },
   envmon: (b) => {
     b.oled();

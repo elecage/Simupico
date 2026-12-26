@@ -146,7 +146,8 @@ export class Host {
 }
 
 export class Network {
-    router = { on: true, ssid: "my-ssid", password: "my-password", channel: 6, rssi: -48, security: SEC.WPA2, bssid: ROUTER_MAC };
+    /** `wan`: the router's line to the Internet. */
+    router = { on: true, wan: true, ssid: "my-ssid", password: "my-password", channel: 6, rssi: -48, security: SEC.WPA2, bssid: ROUTER_MAC };
     /** The board as a station: joined, its address and name. */
     board = { joined: false, ip: null, name: "", mac: null };
     /** The board's own access point while it is on: `{ssid, password, channel}`. */
@@ -404,6 +405,8 @@ export class Network {
         if (!q) return;
         const known = this.names.get(q.name.toLowerCase());
         this.onLookup(q.name, known);
+        // Without its line the router has nobody to ask.
+        if (!this.router.wan) return;
         this.after(known ? 12 : 25, () => reply(answer(q, known)));
     }
 
@@ -431,9 +434,13 @@ export class Network {
         if (group) this.#hosts(itf).forEach(host);
         else {
             const near = this.#hosts(itf).find((h) => h.mac === p.eth.dst);
-            const to = near === this.gateway && p.ip.dst !== ROUTER_IP ? this.internet.get(p.ip.dst) : near;
+            const to = near === this.gateway && p.ip.dst !== ROUTER_IP ? this.#far(p.ip.dst) : near;
             if (to) host(to);
         }
+    }
+
+    #far(ip) {
+        return this.router.wan ? this.internet.get(ip) : undefined;
     }
 
     #learn(ip, mac) {
@@ -446,6 +453,7 @@ export class Network {
     toBoard(host, ip, packet) {
         const itf = host.itf;
         const mac = ip === "224.0.0.251" ? "01:00:5e:00:00:fb" : itf ? (this.ap && ip === AP_IP ? this.ap.mac : null) : this.board.joined && ip === this.board.ip ? this.board.mac : null;
+        if (!this.router.wan && this.internet.has(host.ip)) return;
         if (!mac || (itf ? this.guest !== host : !this.board.joined)) return;
         this.#toRadio(itf, pk.ethernet(mac, this.internet.has(host.ip) ? ROUTER_MAC : host.mac, 0x0800, packet), host.delay);
     }

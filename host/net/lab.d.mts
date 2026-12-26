@@ -4,6 +4,9 @@ export class Lab {
   net: Network;
   packages: Record<string, Record<string, string>>;
   broker: { anonymous: boolean };
+  telegram: { say(chat: number, text: string): void };
+  models: { up: boolean };
+  agent: { ask(ip: string, token: string, text: string): void };
   onChange: () => void;
   release(files: Record<string, string>, version: string, key?: string): void;
   command(id: string, value: boolean | string): void;

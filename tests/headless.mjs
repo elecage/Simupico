@@ -1,6 +1,6 @@
 // Runs a program on the simulated board without a page, in virtual time.
 import fs from "node:fs";
-import { BoardHost } from "../host/board-host.mjs";
+import { BoardHost, setByPc } from "../host/board-host.mjs";
 import { Lab } from "../host/net/lab.mjs";
 import initBoard, { Board } from "../crates/board/pkg/simupico_board.js";
 
@@ -81,7 +81,7 @@ export async function run(files, { seconds = 5, parts = {}, wires = [], script =
     const started = performance.now();
     let failure;
     host.module
-        .ccall("sim_main", null, ["number", "number", "string"], [1, 12345, program], { async: true })
+        .ccall("sim_main", null, ["number", "number", "string", "number"], [1, 12345, program, drawn && setByPc(drawn[0]) ? WALL : 0], { async: true })
         .catch((e) => {
             failure = e;
             host.finish("crash");

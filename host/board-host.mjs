@@ -5,6 +5,9 @@
 const RX_PIN = 1;
 const RX_BAUD = 2;
 
+/** Whether the drawn board's clock is set from the PC when it starts (`circuit` is JSON). */
+export const setByPc = (circuit) => JSON.parse(circuit).parts.some((p) => p.props?.clock === "Thonny");
+
 export class BoardHost {
     /**
      * @param {import("../crates/board/pkg/simupico_board.js").Board} board

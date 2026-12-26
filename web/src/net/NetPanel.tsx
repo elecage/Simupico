@@ -7,6 +7,7 @@ import type { Entity, NetView } from "../sim/protocol";
 import type { Runner } from "../sim/useRunner";
 import { RELEASE } from "../book/files";
 import { Ble } from "./Ble";
+import { Ai, Telegram } from "./Chat";
 import { Phone } from "./Phone";
 import type { NetTab } from "./uses";
 
@@ -15,6 +16,8 @@ const TABS: [NetTab, string][] = [
   ["phone", t("휴대폰")],
   ["ble", t("블루투스")],
   ["mqtt", "MQTT"],
+  ["telegram", t("텔레그램")],
+  ["ai", "AI"],
   ["pc", "PC"],
 ];
 
@@ -34,6 +37,8 @@ export function NetPanel({ runner, project, tab, setTab }: { runner: Runner; pro
           <div className="phone" hidden={tab !== "phone"}><Phone key={project.from?.title} runner={runner} net={net} /></div>
           {tab === "ble" && <Ble runner={runner} net={net} />}
           {tab === "mqtt" && <Mqtt runner={runner} net={net} />}
+          {tab === "telegram" && <Telegram runner={runner} net={net} />}
+          {tab === "ai" && <Ai runner={runner} net={net} />}
           {tab === "pc" && <Pc runner={runner} net={net} project={project} />}
         </div>
       )}
@@ -41,7 +46,7 @@ export function NetPanel({ runner, project, tab, setTab }: { runner: Runner; pro
   );
 }
 
-const seconds = (net: NetView, at: number) => t("{n}초 전", { n: Math.max(0, Math.round((net.now - at) / 1000)) });
+export const seconds = (net: NetView, at: number) => t("{n}초 전", { n: Math.max(0, Math.round((net.now - at) / 1000)) });
 
 /** A text that takes effect when it is finished. */
 function Setting({ label, value, onChange }: { label: string; value: string; onChange: (v: string) => void }) {
@@ -70,7 +75,8 @@ function Router({ runner, net }: { runner: Runner; net: NetView }) {
         {board.joined && board.name && ` (${board.name})`}
       </p>
       {ap && <p>{t("피코가 AP를 켰습니다: {ssid}. 휴대폰 탭에서 접속할 수 있습니다.", { ssid: ap.ssid })}</p>}
-      <button aria-pressed={router.on} onClick={() => change({ on: !router.on })}>{router.on ? t("공유기 끄기") : t("공유기 켜기")}</button>
+      <button aria-pressed={router.on} onClick={() => change({ on: !router.on })}>{router.on ? t("공유기 끄기") : t("공유기 켜기")}</button>{" "}
+      <button aria-pressed={router.wan} onClick={() => change({ wan: !router.wan })}>{router.wan ? t("인터넷 선 빼기") : t("인터넷 선 꽂기")}</button>
       <div className="net-row">
         <Setting label={t("Wi-Fi 이름(SSID)")} value={router.ssid} onChange={(ssid) => ssid && change({ ssid })} />
         <Setting label={t("비밀번호")} value={router.password} onChange={(password) => change({ password })} />

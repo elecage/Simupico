@@ -42,21 +42,22 @@ fs.copyFileSync(`${BOOK}/LICENSE`, `${OUT}/LICENSE.txt`);
 const status = JSON.parse(fs.readFileSync(`${BOOK}/status.json`, "utf8"));
 
 /** Why a program cannot run here yet, from how it ended without parts (`book/status.json`). */
-function missing(result, chapter) {
-    // It talks to services the virtual Internet does not have.
-    if (chapter.startsWith("ch46")) return "ai";
-    if (/invalid micropython decorator/.test(result)) return "viper";
+function missing(result) {
+    // Chapter 39 looks for faults in chapter 38's modules, which hold viper code.
+    if (/invalid micropython decorator|no module named 'signal_data'/.test(result)) return "viper";
     return undefined;
 }
 
 const FONTS = "ch14_display_hangul/fonts";
-const TEXT = /\.(py|json|csv|html|txt)$/;
+const TEXT = /\.(py|json|csv|html|txt|der)$/;
 /** A program's file: in its chapter's folder, or one of the reader's own. */
 const source = (base, f) => (f.startsWith("../own/") ? `${OWN}/${f.slice(7)}` : `${base}/${f}`);
 const board = (p) => p.replace("secrets.example.json", "secrets.json");
 /** The files that make chapter 28's update work: its main.py, and the app of version 0. */
 const UPDATE = [["ch28_main.py", "main.py"], ["release/app.py", "app.py"]];
-const MORE = { "ch28_main.py": UPDATE.slice(1), "ch28_ota_basic.py": UPDATE, "ch28_ota_update.py": UPDATE };
+/** The desk's tools, which chapter 46 keeps with its application. */
+const DESK = [["agent_app/desk_tools.py", "desk_tools.py"]];
+const MORE = { "ch28_main.py": UPDATE.slice(1), "ch28_ota_basic.py": UPDATE, "ch28_ota_update.py": UPDATE, "ch46_llm.py": DESK, "ch46_resources.py": DESK };
 const chapters = [];
 for (const dir of fs.readdirSync(`${BOOK}/examples`).sort()) {
     const base = `${BOOK}/examples/${dir}`;
@@ -68,7 +69,7 @@ for (const dir of fs.readdirSync(`${BOOK}/examples`).sort()) {
     const programs = files.filter(isProgram).map((f) => ({
         entry: f,
         files: [[f, f], ...shared.map((g) => [g, board(g)]), ...appLib, ...(MORE[f] ?? [])],
-        needs: missing(status[`${dir}/${f}`] ?? "", dir),
+        needs: missing(status[`${dir}/${f}`] ?? ""),
     }));
     for (const app of new Set(files.filter((f) => /_app\//.test(f)).map((f) => f.split("/")[0]))) {
         const main = files.includes(`${app}/main.py`) ? "main.py" : "app.py";
@@ -77,7 +78,7 @@ for (const dir of fs.readdirSync(`${BOOK}/examples`).sort()) {
             entry: main,
             app,
             files: files.filter((f) => f.startsWith(`${app}/`)).map((f) => [f, board(f.slice(app.length + 1))]),
-            needs: missing(status[`${dir}/${app}/${main}`] ?? "", dir),
+            needs: missing(status[`${dir}/${app}/${main}`] ?? ""),
         });
     }
     for (const p of programs) {
@@ -88,6 +89,11 @@ for (const dir of fs.readdirSync(`${BOOK}/examples`).sort()) {
             if (own < 0) p.files.push(["../own/secrets.json", "secrets.json"]);
             // The broker asks for a name, which one of the book's examples leaves out.
             else if (/mqtt_user/.test(all) && !/"mqtt_user"/.test(fs.readFileSync(`${base}/${p.files[own][0]}`, "utf8"))) p.files[own][0] = "../own/secrets.json";
+        }
+        // Chapter 46: keys for the virtual services, and the root certificates they are checked with.
+        if (/bot_token|anthropic_key/.test(all)) {
+            p.files = p.files.filter(([, to]) => to !== "secrets.json");
+            p.files.push(["../own/agent_secrets.json", "secrets.json"], ...fs.readdirSync(`${OWN}/certs`).map((f) => [`../own/certs/${f}`, `certs/${f}`]));
         }
         const [from] = p.files.find(([, to]) => to === p.entry);
         const lines = fs.readFileSync(`${base}/${from}`, "utf8").split("\n", 2).map((l) => l.replace(/^#\s*/, ""));

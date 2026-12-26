@@ -1,4 +1,5 @@
 import { Light } from "./light";
+import { t } from "../i18n";
 import { PITCH, type PartDef, type PinDef } from "./types";
 
 /*
@@ -61,6 +62,9 @@ export const pico2w: PartDef = {
   h: H,
   pins,
   buses: [grounds],
+  props: { temp: 27, clock: "2021" },
+  propOptions: { clock: ["2021", "Thonny"] },
+  ranges: { temp: { min: -20, max: 70, step: 0.5, label: t("칩 온도"), unit: "°C" } },
   render: (_props, visual) => (
     <g>
       <rect x={px(0.45)} y={px(0.37)} width={px(20.1)} height={px(8.27)} rx={4} className="pico-pcb" />

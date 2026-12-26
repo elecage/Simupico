@@ -26,7 +26,7 @@
   고치는 곳은 되도록 적게 두고, 하드웨어 동작은 `port/sim.c`와 `crates/board`에 둔다.
 - `crates/circuit`은 Simucleo의 회로 엔진이다. 핀 이름만 `GPn`으로 다르다.
 - 실물과 다르게 동작하느니 "지원하지 않음" 오류를 낸다. 확인하지 않은 수치는 문서에 추정이라고 적는다.
-- 네트워크는 `host/net/`에 있고 시험은 `tests/net.test.mjs`다. 무선 드라이버는 직접 만든 `port/wifi.c`다.
+- 네트워크는 `host/net/`에 있고 시험은 `tests/net.test.mjs`, 텔레그램과 LLM은 `tests/agent.test.mjs`다. 무선 드라이버는 직접 만든 `port/wifi.c`다.
   라이선스 때문에 cyw43-driver의 소스를 받거나 옮기지 않는다.
 - 블루투스는 직접 만든 스택 `port/ble.c`와 휴대폰 앱 `host/net/ble.mjs`이고 시험은 `tests/ble.test.mjs`다.
   라이선스 때문에 BTstack의 소스를 받거나 옮기지 않는다.

@@ -7,7 +7,6 @@ import { myProjects, removeProject, type Saved } from "../editor/store";
 import { boardOnly, bookIndex, chapterTitle, openProgram, ownWiring, wired, type Chapter, type Program } from "./files";
 
 const NEEDS: Record<NonNullable<Program["needs"]>, string> = {
-  ai: t("AI 서버 준비 중"),
   viper: t("viper 코드 준비 중"),
 };
 

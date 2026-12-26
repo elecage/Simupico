@@ -5,6 +5,8 @@ import { Host, Network } from "./network.mjs";
 import { serveHttp } from "./http.mjs";
 import { buildInternet } from "./internet.mjs";
 import { Broker } from "./mqtt.mjs";
+import { Telegram } from "./telegram.mjs";
+import { Models, PcAgent } from "./llm.mjs";
 import { text } from "./packet.mjs";
 import { hex, hmacSha256, sha256 } from "./sha256.mjs";
 
@@ -53,7 +55,12 @@ export class Lab {
 
         this.broker = new Broker(net, { [MQTT_USER]: MQTT_PASSWORD });
         this.home.tcp.set(1883, this.broker.listener);
-        this.publicBroker = buildInternet(net, () => this.packages).broker;
+        this.telegram = new Telegram(net);
+        this.models = new Models(net);
+        this.pc.tcp.set(11434, serveHttp(this.models.ollama));
+        this.agent = new PcAgent(net, this.pc);
+        for (const x of [this.telegram, this.models, this.agent]) x.onChange = changed;
+        this.publicBroker = buildInternet(net, () => this.packages, this.telegram, this.models).broker;
         for (const [name, b] of [["home", this.broker], ["public", this.publicBroker]]) {
             b.onClients = changed;
             b.onMessage = (m) => {
@@ -168,10 +175,10 @@ export class Lab {
     /** Everything the page shows, as plain data. */
     snapshot() {
         const { net } = this;
-        const { on, ssid, password, rssi } = net.router;
+        const { on, wan, ssid, password, rssi } = net.router;
         return {
             now: net.now,
-            router: { on, ssid, password, rssi },
+            router: { on, wan, ssid, password, rssi },
             board: { ...net.board },
             // Its password is for the program to say.
             ap: net.ap && { ssid: net.ap.ssid, open: !net.ap.password },
@@ -180,6 +187,9 @@ export class Lab {
             pcLog: [...this.pcLog],
             streams: [...this.streams.values()].map((s) => ({ ...s, last: s.last.slice(0, 24) })),
             version: this.version ?? null,
+            telegram: { messages: [...this.telegram.messages], waiting: this.telegram.waiting, polling: this.telegram.polling },
+            models: { up: this.models.up, log: [...this.models.log] },
+            agent: { busy: this.agent.busy, log: [...this.agent.log] },
             anonymous: this.broker.anonymous,
             clients: [...this.broker.clients.values()].map((c) => ({ id: c.id, topics: [...c.topics] })),
             messages: [...this.messages],

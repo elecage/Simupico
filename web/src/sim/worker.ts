@@ -1,6 +1,6 @@
 // Runs the board: MicroPython (port/) and the circuit (crates/board), kept to
 // real time, away from the page's thread.
-import { BoardHost } from "../../../host/board-host.mjs";
+import { BoardHost, setByPc } from "../../../host/board-host.mjs";
 import { Lab } from "../../../host/net/lab.mjs";
 import initBoard, { Board } from "../../../crates/board/pkg/simupico_board.js";
 // @ts-ignore: built by Emscripten, has no types
@@ -37,6 +37,9 @@ let labChanged = false;
 /** Seconds of deep sleep that were passed over. */
 let skipped = 0;
 const wall = () => Date.now() / 1000 + skipped;
+const localTime = () => wall() - new Date().getTimezoneOffset() * 60;
+/** The board's clock is set when it starts, as Thonny does. */
+let pcClock = false;
 /** Between a reset and the next start the network runs by itself. */
 let boardOn = false;
 const NET_MS = 100;
@@ -69,6 +72,14 @@ function act(a: NetAction) {
       return lab.command(a.id, a.value);
     case "publish":
       return lab.publish(a.broker, a.topic, a.payload, a.retain);
+    case "telegram":
+      return lab.telegram.say(a.chat, a.text);
+    case "models":
+      lab.models.up = a.up;
+      labChanged = true;
+      return;
+    case "agent":
+      return lab.agent.ask(a.ip, a.token, a.text);
     case "release":
       return lab.release(a.files, a.version, a.key);
     case "ble": {
@@ -251,7 +262,7 @@ class PageHost extends BoardHost {
 
 async function start(files: BoardFile[], program: string, cause: number) {
   board.reset();
-  board.setWallClock(wall() - new Date().getTimezoneOffset() * 60);
+  board.setWallClock(localTime());
   const host = new PageHost(board, files, lab.net);
   current = host;
   const module = await createSimupico({
@@ -269,7 +280,7 @@ async function start(files: BoardFile[], program: string, cause: number) {
   lab.net.powerOn();
   boardOn = true;
   try {
-    await module.ccall("sim_main", null, ["number", "number", "string"], [cause, crypto.getRandomValues(new Uint32Array(1))[0], program], { async: true });
+    await module.ccall("sim_main", null, ["number", "number", "string", "number"], [cause, crypto.getRandomValues(new Uint32Array(1))[0], program, pcClock ? localTime() : 0], { async: true });
   } catch (e) {
     if (current === host) post({ type: "failed", message: String((e as Error)?.message ?? e) });
   }
@@ -292,6 +303,7 @@ self.onmessage = async ({ data: m }: MessageEvent<ToWorker>) => {
   switch (m.type) {
     case "circuit":
       board.setCircuit(m.circuit, m.catalog, m.signals);
+      pcClock = setByPc(m.circuit);
       current?.module && current.poke();
       break;
     case "run":

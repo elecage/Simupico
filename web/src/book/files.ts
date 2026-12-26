@@ -15,7 +15,7 @@ export interface Program {
   /** Other files: path below `examples/`, path on the board. */
   data: [string, string][];
   /** What the simulator does not have yet. */
-  needs?: "ai" | "viper";
+  needs?: "viper";
 }
 
 export interface Chapter {
@@ -57,7 +57,14 @@ const OWN_CIRCUIT: Record<string, string> = {
 };
 
 /** The circuit a program is opened with. */
-export const programCircuit = (chapter: Chapter, program: Program) => circuit(OWN_CIRCUIT[program.entry] ?? wiring(chapter.id));
+/** Programs the book runs from Thonny, which has set the board's clock. */
+const FROM_THONNY = /^ch(12_rtc_set|46_\w+)\.py$/;
+
+export function programCircuit(chapter: Chapter, program: Program): ReturnType<typeof circuit> {
+  const c = circuit(OWN_CIRCUIT[program.entry] ?? wiring(chapter.id));
+  if (!FROM_THONNY.test(program.entry)) return c;
+  return { ...c, parts: c.parts.map((p) => (p.kind === "pico-2-w" ? { ...p, props: { ...p.props, clock: "Thonny" } } : p)) };
+}
 
 /** Programs whose wiring differs from their chapter's circuit: the reader changes it as the book tells. */
 const OTHER_WIRING = /^ch(05_transistor_switch|06_external_pulldown|10_(battery|calibrate))\.py$/;

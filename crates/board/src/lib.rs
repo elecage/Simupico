@@ -8,12 +8,14 @@
 use std::collections::{HashMap, VecDeque};
 
 use simupico_circuit::netlist::{BusCatalog, Circuit};
-use simupico_circuit::sim::{CircuitSim, Drive, UartLink, VDD};
+use simupico_circuit::sim::{CircuitSim, Drive, UartLink, BOARD_KIND, VDD};
 use wasm_bindgen::prelude::*;
 
 pub mod uart;
 
 /// GPIOs of the RP2350A.
+/// What the chip measures of itself unless the drawing says otherwise (°C).
+const ROOM_C: f64 = 27.0;
 const GPIOS: usize = 30;
 
 // Pin functions (GPIO_FUNC_*).
@@ -143,7 +145,7 @@ impl Board {
             to_uart: VecDeque::new(),
             uart_links: Vec::new(),
             uart_rx: [(-1, 0); 2],
-            temperature: 27.0,
+            temperature: ROOM_C,
             noise: 0x9e37_79b9,
         };
         board.rewire();
@@ -163,6 +165,10 @@ impl Board {
         let catalog: BusCatalog = serde_json::from_str(catalog)?;
         let signals: HashMap<String, String> = serde_json::from_str(signals)?;
         self.circuit.set_catalog(&catalog, &signals);
+        self.temperature = (circuit.parts.iter())
+            .find(|p| p.kind == BOARD_KIND)
+            .and_then(|p| p.props.get("temp")?.as_f64())
+            .unwrap_or(ROOM_C);
         self.circuit.set_circuit(&circuit, at(self.now));
         self.rewire();
         Ok(())

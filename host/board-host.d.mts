@@ -1,6 +1,8 @@
 import type { Board } from "../crates/board/pkg/simupico_board.js";
 import type { Network } from "./net/network.mjs";
 
+export function setByPc(circuit: string): boolean;
+
 export class BoardHost {
     constructor(board: Board, files: { path: string; data: Uint8Array }[], net: Network);
     board: Board;

@@ -78,10 +78,10 @@ MicroPython이 부르는 함수만 `port/lib/cyw43-driver/src/cyw43.h`와 `port/
 | 주소 | 무엇 |
 |---|---|
 | 192.168.0.1 | 공유기 `my-ssid`: DHCP와 DNS. 보드에는 192.168.0.23을 줍니다 |
-| 192.168.0.10 | PC: 포트 8000의 웹 서버(`POST /data`, 업데이트 파일), 모든 UDP 포트 |
+| 192.168.0.10 | PC: 포트 8000의 웹 서버(`POST /data`, 업데이트 파일), 포트 11434의 Ollama(`gemma4:e4b`), 36장의 도구를 부르는 에이전트, 모든 UDP 포트 |
 | 192.168.0.30 | 휴대폰: 브라우저. 보드가 켠 AP에도 접속합니다 |
 | 192.168.0.50 | 홈 서버: MQTT 브로커(`pico` / `pico-password`)와 홈 어시스턴트의 자동 등록 |
-| 인터넷 | NTP 서버, `api.open-meteo.com`(지어낸 날씨), `micropython.org`의 mip 목록, `test.mosquitto.org` |
+| 인터넷 | NTP 서버, `api.open-meteo.com`(지어낸 날씨), `micropython.org`의 mip 목록, `test.mosquitto.org`, `api.telegram.org`, `api.anthropic.com` |
 
 브라우저 밖으로는 아무것도 나가지 않습니다. 보드가 보낸 웹 페이지는 권한을 막은 프레임에서 열고, 그 안의 `fetch`, 링크, 폼만
 가상 휴대폰을 거쳐 보드로 보냅니다(`web/src/net/bridge.ts`).
@@ -89,8 +89,16 @@ MicroPython이 부르는 함수만 `port/lib/cyw43-driver/src/cyw43.h`와 `port/
 네트워크는 보드가 꺼지거나 잠든 동안에도 돕니다. 그래서 전원이 끊긴 보드의 Last Will이 발행되고, 업데이트는 재시작을 거쳐 이어집니다.
 딥 슬립 중에 "지금 깨우기"를 누르면 남은 시간이 지난 것으로 칩니다.
 
+텔레그램(`telegram.mjs`)은 봇 하나와 대화 상대 둘이 있는 서버입니다. `getUpdates`의 롱 폴링, `offset`으로 확인하기, 겹친 폴링의 409를 지킵니다.
+`getMe`, `getUpdates`, `sendMessage` 말고는 거의 없습니다.
+
+Claude API와 Ollama(`llm.mjs`)는 요청 형식과 오류를 실제처럼 검사하지만, 답은 언어 모델이 아니라 `model.mjs`가 만듭니다.
+조명, 블라인드, 전열기, 온도, 규칙에 관한 낱말을 찾아 요청에 들어 있는 도구를 고르고, 도구의 결과를 문장으로 옮깁니다.
+이전 대화도 요청에 들어 있는 것만 봅니다. 독자가 만든 도구는 이름이나 설명의 첫 낱말로 찾습니다. 스트리밍은 지원하지 않습니다.
+
 실물과 다른 점:
 
+- 텔레그램과 Claude API의 루트 인증서는 이름만 적은 가짜 파일입니다(`web/board/certs`). 지금 실제 서버가 어느 기관의 것을 쓰는지는 확인하지 않았습니다.
 - TLS는 암호화하지 않습니다. 이름, 유효 기간, 루트 인증서를 검사하는 것과 쓰는 메모리, 걸리는 시간만 흉내 냅니다(`port/modules/tls.py`).
   서버 쪽 TLS와 DTLS는 지원하지 않습니다.
 - 접속 시간, 검색 시간, 지연, 절전 모드의 응답 시간, TLS 악수 시간은 추정입니다. 패킷은 잃어버리지 않습니다.

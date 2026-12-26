@@ -9,9 +9,12 @@ import { hex, sha256 } from "./sha256.mjs";
 const fileHash = (source) => hex(sha256(source)).slice(0, 8);
 const NTP_EPOCH = 2208988800;
 const ROOT = "ISRG Root X1";
+/** Who signs for the services of chapter 46: not checked against the real ones. */
+const TELEGRAM_ROOT = "Go Daddy Root Certificate Authority - G2";
+const CLAUDE_ROOT = "GTS Root R4";
 
-/** Adds servers to `net`. `packages()` maps mip names to `{path: source}`. */
-export function buildInternet(net, packages) {
+/** Adds servers to `net`. `packages()` maps mip names to `{path: source}`; `telegram` and `models` answer for theirs. */
+export function buildInternet(net, packages, telegram, models) {
     let last = 10;
     const add = (names, delay) => {
         const n = last++;
@@ -21,8 +24,8 @@ export function buildInternet(net, packages) {
         return host;
     };
     const wall = () => net.wall();
-    const https = (host, names, handler) => {
-        host.tcp.set(443, serveTls(names, ROOT, wall, serveHttp(handler)));
+    const https = (host, names, handler, root = ROOT) => {
+        host.tcp.set(443, serveTls(names, root, wall, serveHttp(handler)));
         host.tcp.set(80, serveHttp((r) => ({ status: 302, headers: { Location: `https://${names[0]}${r.path}` } })));
     };
 
@@ -40,6 +43,9 @@ export function buildInternet(net, packages) {
 
     https(add(["api.open-meteo.com"], 130), ["*.open-meteo.com", "open-meteo.com"], (r) => (r.path === "/v1/forecast" ? forecast(r.query, wall()) : json({ error: true, reason: "Not Found" }, 404)));
     https(add(["micropython.org"], 140), ["micropython.org"], (r) => packageIndex(r.path, packages()));
+
+    https(add(["api.telegram.org"], 125), ["api.telegram.org"], telegram.handle, TELEGRAM_ROOT);
+    https(add(["api.anthropic.com"], 70), ["api.anthropic.com"], models.claude, CLAUDE_ROOT);
 
     const broker = new Broker(net);
     add(["test.mosquitto.org"], 120).tcp.set(1883, broker.listener);

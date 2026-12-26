@@ -28,7 +28,8 @@ export interface BoardFile {
 export interface NetView {
   /** Time of the network (ms); it goes on when the board restarts. */
   now: number;
-  router: { on: boolean; ssid: string; password: string; rssi: number };
+  /** `wan`: the line to the Internet is in. */
+  router: { on: boolean; wan: boolean; ssid: string; password: string; rssi: number };
   board: { joined: boolean; ip: string | null; name: string; mac: string | null };
   ap: { ssid: string; open: boolean } | null;
   phone: { ip: string; onAp: boolean };
@@ -37,6 +38,12 @@ export interface NetView {
   streams: { port: number; packets: number; bytes: number; last: Uint8Array; from: string }[];
   /** Version of the release on the PC. */
   version: string | null;
+  /** Chats with the bot; `waiting` messages it has not fetched. */
+  telegram: { messages: { at: number; chat: number; bot: boolean; text: string }[]; waiting: number; polling: boolean };
+  /** Requests to the model services, which are only imitated. */
+  models: { up: boolean; log: { at: number; who: string; asked: string; answered: string; input: number; output: number; status: number }[] };
+  /** The agent on the PC (chapter 36). */
+  agent: { busy: boolean; log: { at: number; who: "me" | "agent" | "tool" | "error"; text: string }[] };
   anonymous: boolean;
   clients: { id: string; topics: string[] }[];
   messages: { at: number; broker: "home" | "public"; topic: string; payload: string; retain: boolean; from: string }[];
@@ -114,6 +121,9 @@ export type NetAction =
   | { do: "command"; id: string; value: boolean | string }
   | { do: "publish"; broker: "home" | "public"; topic: string; payload: string; retain: boolean }
   | { do: "ble"; op: BleOp }
+  | { do: "telegram"; chat: number; text: string }
+  | { do: "models"; up: boolean }
+  | { do: "agent"; ip: string; token: string; text: string }
   | { do: "release"; files: Record<string, string>; version: string; key: string }
   /** The phone joins the board's access point: answers `null` or what went wrong. */
   | { do: "join"; password: string; id: number }

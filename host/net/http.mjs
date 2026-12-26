@@ -1,7 +1,7 @@
 // HTTP/1.1 for the virtual PC, phone and Internet servers.
 import { concat, text, utf8 } from "./packet.mjs";
 
-const REASON = { 200: "OK", 201: "Created", 204: "No Content", 302: "Found", 400: "Bad Request", 401: "Unauthorized", 404: "Not Found", 405: "Method Not Allowed", 500: "Internal Server Error" };
+const REASON = { 200: "OK", 201: "Created", 204: "No Content", 302: "Found", 400: "Bad Request", 401: "Unauthorized", 404: "Not Found", 405: "Method Not Allowed", 409: "Conflict", 500: "Internal Server Error" };
 
 /** Collects one message: `head` is the first line's three parts, lower-case header names. */
 class Message {
@@ -57,7 +57,11 @@ function unchunk(bytes) {
 
 export const json = (value, status = 200) => ({ status, type: "application/json", body: JSON.stringify(value) });
 
-/** A listener that answers each request with what `handler(request)` returns. */
+/**
+ * A listener that answers each request with what `handler(request, reply)` returns.
+ * A handler that returns nothing calls `reply(response)` later; it may set
+ * `request.onGone` to hear that nobody waits for it any more.
+ */
 export const serveHttp = (handler) => (conn) => {
     const m = new Message();
     let done = false;
@@ -68,7 +72,20 @@ export const serveHttp = (handler) => (conn) => {
         }
         done = true;
         const url = new URL(m.head[1], "http://host");
-        const r = handler({ method: m.head[0], path: decodeURIComponent(url.pathname), query: url.searchParams, headers: m.headers, body: m.body, from: conn.remote.ip });
+        const request = { method: m.head[0], path: decodeURIComponent(url.pathname), query: url.searchParams, headers: m.headers, body: m.body, from: conn.remote.ip };
+        const now = handler(request, reply);
+        if (now) return reply(now);
+        const gone = () => {
+            request.onGone?.();
+            request.onGone = undefined;
+        };
+        conn.onClose = gone;
+        conn.onEnd = () => {
+            gone();
+            conn.end();
+        };
+    };
+    const reply = (r) => {
         const body = utf8(r.body ?? "");
         const head = { "Content-Type": r.type ?? "text/plain; charset=utf-8", "Content-Length": body.length, Connection: "close", ...r.headers };
         conn.send(`HTTP/1.1 ${r.status ?? 200} ${REASON[r.status ?? 200] ?? ""}\r\n${Object.entries(head).map(([k, v]) => `${k}: ${v}\r\n`).join("")}\r\n`);
