@@ -5,3 +5,4 @@ node_modules/
 dist/
 __pycache__/
 crates/board/pkg/
+video/out/

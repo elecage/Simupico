@@ -1,0 +1,30 @@
+// What the captions show and what the voice reads. A script writes
+// {shown|read} where a word is read in a way of its own; the common ones are here.
+const DIGITS = ["영", "일", "이", "삼", "사", "오", "육", "칠", "팔", "구"];
+const number = (n) =>
+  n === 0 ? "영" : [[1000, "천"], [100, "백"], [10, "십"], [1, ""]].map(([u, name]) => {
+    const d = Math.floor(n / u) % 10;
+    return d ? (d > 1 || u === 1 ? DIGITS[d] : "") + name : "";
+  }).join("");
+/** 330 Ω: a number below 10,000 and its unit. */
+const unit = (name) => (_, n) => `${number(Number(n))} ${name}`;
+const WORDS = [
+  [/\bGP(\d+)/g, (_, n) => `지피 ${number(Number(n))}`],
+  [/Pin\.OUT/g, "핀 아웃"], [/Pin\.IN/g, "핀 인"], [/\bPin\b/g, "핀"],
+  [/\bon\(\)/g, "온"], [/\boff\(\)/g, "오프"], [/\bprint\(?\)?/g, "프린트"],
+  [/\bfrom\b/g, "프롬"], [/\bimport\b/g, "임포트"], [/\bmachine\b/g, "머신"],
+  [/\bLED\b/g, "엘이디"], [/\bGND\b/g, "그라운드"], [/\bUSB\b/g, "유에스비"], [/Wi-Fi/g, "와이파이"], [/\bMQTT\b/g, "엠큐티티"],
+  [/Pico 2 W|피코 2 W/g, "피코 투 더블유"], [/Simupico/g, "시뮤피코"], [/MicroPython/g, "마이크로파이썬"],
+  [/SyntaxError/g, "신택스 에러"], [/main\.py/g, "메인 파이"], [/>>>/g, "꺾쇠 세 개"],
+  [/\b(\d{1,4})\s?Ω/g, unit("옴")], [/\b(\d{1,4})\s?V\b/g, unit("볼트")], [/\b(\d{1,4})\s?mA\b/g, unit("밀리암페어")], [/Ctrl\+C/g, "컨트롤 씨"], [/Ctrl\+Z/g, "컨트롤 제트"],
+];
+
+export const shown = (text) => text.replace(/\{([^|{}]*)\|[^{}]*\}/g, "$1");
+export function read(text) {
+  let s = text.replace(/\{[^|{}]*\|([^{}]*)\}/g, "$1");
+  for (const [a, b] of WORDS) s = s.replace(a, b);
+  return s;
+}
+/** Latin letters left over: the voice would read them as English. */
+export const unread = (text) => read(text).match(/[A-Za-z_]{2,}/g) ?? [];
+export const sentences = (text) => text.split(/(?<=[.?!])\s+/).filter(Boolean);

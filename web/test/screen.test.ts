@@ -34,5 +34,6 @@ OSError: [Errno 5] EIO
 test("the error is where the student's own code was", () => {
   assert.deepEqual(errorPlace(TRACE, ["main.py"]), { path: "main.py", line: 3 });
   assert.deepEqual(errorPlace(TRACE, ["main.py", "lib/button.py"]), { path: "lib/button.py", line: 20 });
+  assert.equal(errorPlace('Traceback (most recent call last):\r\n  File "main.py", line 8, in <module>\r\nKeyboardInterrupt: \r\n>>> ', ["main.py"]), null);
   assert.equal(errorPlace("all fine\n>>> ", ["main.py"]), null);
 });

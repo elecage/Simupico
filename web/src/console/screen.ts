@@ -89,6 +89,8 @@ export class Screen {
 export function errorPlace(text: string, files: string[]): { path: string; line: number } | null {
   const from = text.lastIndexOf("Traceback (most recent call last):");
   if (from < 0) return null;
+  // Stopped by the student (Ctrl+C): nothing went wrong there.
+  if (/^KeyboardInterrupt/m.test(text.slice(from))) return null;
   let found: { path: string; line: number } | null = null;
   for (const m of text.slice(from).matchAll(/File "\/?([^"]+)", line (\d+)/g)) {
     if (files.includes(m[1])) found = { path: m[1], line: Number(m[2]) };
