@@ -32,6 +32,12 @@ npm run board
 node tests/run.mjs 프로그램.py --seconds 5
 ```
 
+교재의 예제는 `book/examples`에 있습니다. 교재 라이브러리까지 함께 올려 모두 돌려 보려면 다음 명령을 씁니다.
+
+```bash
+npm run test:book
+```
+
 ## 라이선스
 
-MIT. MicroPython은 MIT 라이선스이고, 저작권은 각 저작자에게 있습니다.
+MIT. 교재의 예제 코드도 MIT이고, 함께 든 한글 글꼴은 SIL OFL 1.1입니다([book/README.md](book/README.md)). MicroPython은 MIT 라이선스이고, 저작권은 각 저작자에게 있습니다.

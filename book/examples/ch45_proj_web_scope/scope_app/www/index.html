@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>피코 스코프</title>
+<style>
+  body { font-family: sans-serif; margin: 8px; background: #111; color: #ddd; }
+  canvas { width: 100%; display: block; background: #000; border: 1px solid #444; }
+  .row { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; align-items: center; }
+  button, select, input { font-size: 15px; padding: 4px 6px; }
+  #meas { font-family: monospace; white-space: pre-wrap; font-size: 14px; }
+  .on { background: #2a7; color: #fff; }
+</style>
+</head>
+<body>
+<div class="row">
+  <select id="mode"><option value="analog">아날로그</option><option value="logic">로직</option></select>
+  <select id="rate"></select>
+  <button id="run">정지</button>
+  <button id="single">한 번</button>
+</div>
+<canvas id="cv" width="800" height="400"></canvas>
+<div class="row" id="atrig">
+  트리거 <select id="trig"><option value="rise">상승</option><option value="fall">하강</option><option value="none">없음</option></select>
+  <input id="level" type="number" step="0.05" min="0" max="3.3" style="width:5em"> V
+</div>
+<div class="row" id="ltrig">
+  트리거 채널 <select id="la_trig_ch"><option value="-1">없음</option></select>
+  <select id="la_trig"><option value="fall">하강</option><option value="rise">상승</option></select>
+</div>
+<div id="meas"></div>
+<script>
+const ADC_RATES = [500000, 200000, 100000, 50000, 20000, 10000, 5000, 2000, 1000];
+const LA_RATES = [25000000, 10000000, 5000000, 2000000, 1000000, 500000, 200000, 100000];
+const $ = id => document.getElementById(id);
+const cv = $("cv"), g = cv.getContext("2d");
+let S = {};
+
+for (let k = 0; k < 8; k++) $("la_trig_ch").add(new Option("CH" + k, k));
+
+function si(v, unit) {
+  if (v === null || v === undefined) return "-";
+  const p = [[1e6, "M"], [1e3, "k"], [1, ""], [1e-3, "m"], [1e-6, "µ"]];
+  for (const [f, s] of p) if (Math.abs(v) >= f) return (v / f).toPrecision(4) + " " + s + unit;
+  return v.toPrecision(3) + " " + unit;
+}
+
+async function api(path, body) {
+  const opt = body ? {method: "POST", body: JSON.stringify(body)} : {};
+  const r = await fetch(path, opt);
+  return path === "/api/frame" ? r.arrayBuffer() : r.json();
+}
+
+function fillRates() {
+  const list = S.mode === "logic" ? LA_RATES : ADC_RATES;
+  const cur = S.mode === "logic" ? S.la_rate : S.rate;
+  $("rate").innerHTML = "";
+  for (const r of list) $("rate").add(new Option(si(r, "S/s"), r, false, r === cur));
+  $("atrig").style.display = S.mode === "logic" ? "none" : "flex";
+  $("ltrig").style.display = S.mode === "logic" ? "flex" : "none";
+  $("run").textContent = S.run ? "정지" : "실행";
+  $("run").className = S.run ? "on" : "";
+  $("mode").value = S.mode; $("trig").value = S.trig; $("level").value = S.level;
+  $("la_trig_ch").value = S.la_trig_ch; $("la_trig").value = S.la_trig;
+}
+
+async function set(change) { S = await api("/api/settings", change); fillRates(); }
+
+$("mode").onchange = e => set({mode: e.target.value});
+$("rate").onchange = e => set(S.mode === "logic" ? {la_rate: +e.target.value} : {rate: +e.target.value});
+$("run").onclick = () => set({run: !S.run});
+$("single").onclick = () => api("/api/single", {});
+$("trig").onchange = e => set({trig: e.target.value});
+$("level").onchange = e => set({level: +e.target.value});
+$("la_trig_ch").onchange = e => set({la_trig_ch: +e.target.value});
+$("la_trig").onchange = e => set({la_trig: e.target.value});
+
+function grid(W, H) {
+  g.fillStyle = "#000"; g.fillRect(0, 0, W, H);
+  g.strokeStyle = "#333"; g.lineWidth = 1;
+  for (let i = 1; i < 10; i++) { g.beginPath(); g.moveTo(i * W / 10, 0); g.lineTo(i * W / 10, H); g.stroke(); }
+  for (let i = 1; i < 8; i++) { g.beginPath(); g.moveTo(0, i * H / 8); g.lineTo(W, i * H / 8); g.stroke(); }
+}
+
+function draw(buf) {
+  if (buf.byteLength < 16) return;                    // 아직 화면 데이터가 없다
+  const W = cv.width, H = cv.height, d = new DataView(buf);
+  const kind = d.getUint8(0), flags = d.getUint8(1), cols = d.getUint16(2, true);
+  const rate = d.getUint32(8, true), n = d.getUint32(12, true);
+  grid(W, H);
+  const dx = W / cols;
+  if (kind === 0) {                                   // 아날로그: 칸마다 최솟값~최댓값 세로줄
+    const y = v => H - v / 4095 * H;
+    g.strokeStyle = "#ff0"; g.lineWidth = 2; g.beginPath();
+    for (let c = 0; c < cols; c++) {
+      const lo = d.getUint16(16 + 4 * c, true), hi = d.getUint16(18 + 4 * c, true);
+      g.moveTo(c * dx, y(lo)); g.lineTo(c * dx, y(hi) - 1);
+      if (c + 1 < cols) g.lineTo((c + 1) * dx, y(d.getUint16(16 + 4 * (c + 1), true)));
+    }
+    g.stroke();
+    if (S.trig !== "none") {                          // 트리거 레벨과 위치
+      g.strokeStyle = "#f60"; g.setLineDash([6, 4]); g.beginPath();
+      g.moveTo(0, y(S.level / 3.3 * 4095)); g.lineTo(W, y(S.level / 3.3 * 4095));
+      g.moveTo(S.pre * W, 0); g.lineTo(S.pre * W, H); g.stroke(); g.setLineDash([]);
+    }
+  } else {                                            // 로직: 채널마다 한 줄
+    const lane = H / 8;
+    g.lineWidth = 1.5; g.font = "bold 18px sans-serif";
+    for (let k = 0; k < 8; k++) {
+      const top = k * lane + 6, bot = (k + 1) * lane - 6, b = 1 << k;
+      g.strokeStyle = "hsl(" + k * 45 + ",80%,60%)"; g.fillStyle = g.strokeStyle;
+      g.fillText("CH" + k, 4, top + 16);
+      g.beginPath();
+      for (let c = 0; c < cols; c++) {
+        const z = d.getUint8(16 + 2 * c) & b, o = d.getUint8(17 + 2 * c) & b;
+        if (z && o) { g.moveTo(c * dx, top); g.lineTo(c * dx, bot); }   // 이 칸 안에서 바뀌었다
+        else { const yy = o ? top : bot; g.moveTo(c * dx, yy); g.lineTo((c + 1) * dx, yy); }
+      }
+      g.stroke();
+    }
+  }
+  const label = (flags & 1 ? "트리거 " : "자동 ") + si(n / rate / 10, "s") + "/칸" + (flags & 2 ? "  넘침!" : "");
+  g.font = "bold 22px sans-serif";
+  const tw = g.measureText(label).width;
+  g.fillStyle = "rgba(0,0,0,0.75)"; g.fillRect(W - tw - 16, 4, tw + 12, 30);
+  g.fillStyle = flags & 1 ? "#3c9" : "#aaa"; g.fillText(label, W - tw - 10, 27);
+}
+
+function show(info) {
+  let t = "";
+  if (info.error) t = "수집 오류: " + info.error;
+  else if (info.mode === "analog" && info.meas) {
+    const m = info.meas;
+    t = "Vpp " + si(m.vpp, "V") + "  최대 " + si(m.vmax, "V") + "  최소 " + si(m.vmin, "V") +
+        "  평균 " + si(m.mean, "V") + "\n주파수 " + si(m.freq, "Hz") +
+        "  듀티 " + (m.duty === null ? "-" : (m.duty * 100).toFixed(1) + " %") +
+        "  FFT 최대 " + si(m.peak, "Hz");
+  } else if (info.mode === "logic") {
+    const u = (info.uart || []).map(b => b === null ? "⚠" : b === 10 ? "↵" :
+              b >= 32 && b < 127 ? String.fromCharCode(b) : "\\x" + b.toString(16)).join("");
+    t = "UART " + (info.baud ? info.baud + "bps" : "보율 모름") + ": " + u + "\nI2C: " + (info.i2c || "");
+    if (info.got !== undefined && info.got < 64) t = "트리거를 기다리는 중";
+  }
+  $("meas").textContent = t + "\n수집 " + info.cap_ms + "ms, 처리 " + info.proc_ms + "ms";
+}
+
+let last = -1;
+async function loop() {
+  try {
+    const info = await api("/api/info");
+    if (info.seq && info.seq !== last) { last = info.seq; draw(await api("/api/frame")); }
+    show(info);
+  } catch (e) { $("meas").textContent = "연결 오류: " + e; }
+  setTimeout(loop, 250);
+}
+
+api("/api/settings").then(s => { S = s; fillRates(); loop(); });
+</script>
+</body>
+</html>

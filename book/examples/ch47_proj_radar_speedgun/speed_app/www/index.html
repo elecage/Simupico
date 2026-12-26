@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>피코 스피드건</title>
+<style>
+  body { font-family: sans-serif; margin: 10px; background: #101418; color: #e8e8e8; }
+  #speed { font-size: 64px; font-weight: 800; text-align: center; margin: 6px 0 0; }
+  #sub { text-align: center; color: #9ab; margin-bottom: 8px; }
+  #state { text-align: center; color: #fc6; }
+  canvas { width: 100%; display: block; background: #000; border: 1px solid #333; }
+  button { font-size: 16px; padding: 6px 12px; margin: 8px 0; }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  td { border-bottom: 1px solid #333; padding: 3px; text-align: right; }
+</style>
+</head>
+<body>
+<div id="state">-</div>
+<div id="speed">-</div>
+<div id="sub">-</div>
+<canvas id="cv" width="800" height="360"></canvas>
+<button id="go">지금 기록 (게이트 없이)</button>
+<table id="hist"></table>
+<script>
+const $ = id => document.getElementById(id);
+const cv = $("cv"), g = cv.getContext("2d");
+$("go").onclick = () => fetch("/api/trigger", {method: "POST", body: "{}"});
+const kmh = v => (v * 3.6).toFixed(1);
+
+function plot(shot) {
+  const W = cv.width, H = cv.height, VMAX = 100;          // 세로축: -100 ~ +100 m/s
+  g.fillStyle = "#000"; g.fillRect(0, 0, W, H);
+  g.strokeStyle = "#333"; g.fillStyle = "#777"; g.font = "16px sans-serif";
+  for (let v = -100; v <= 100; v += 25) {
+    const y = H / 2 - v / VMAX * H / 2;
+    g.beginPath(); g.moveTo(0, y); g.lineTo(W, y); g.stroke();
+    g.fillText(v + "m/s", 4, v === VMAX ? y + 16 : y - 3);   // 맨 위 눈금은 선 아래에
+  }
+  if (!shot || !shot.dets.length) return;
+  const T = shot.dets[shot.dets.length - 1][0] || 1;
+  const X = t => 16 + t / T * (W - 32);                      // 시간 → 가로 위치
+  for (const [t, peaks] of shot.dets) {
+    for (const [v, s] of peaks) {                          // 봉우리: 셀수록 밝게
+      const a = Math.max(0.15, Math.min(1, (s - 6) / 30));
+      g.fillStyle = `rgba(255,220,80,${a})`;
+      g.fillRect(X(t), H / 2 - v / VMAX * H / 2 - 3, 6, 6);
+    }
+  }
+  if (shot.radar) {                                        // 공으로 고른 궤적의 시작
+    const y = H / 2 - shot.radar.dir * shot.radar.speed / VMAX * H / 2;
+    g.strokeStyle = "#3c9"; g.lineWidth = 2;
+    g.beginPath(); g.arc(X(shot.radar.t) + 3, y, 12, 0, 7); g.stroke();
+  }
+}
+
+async function loop() {
+  try {
+    const r = await (await fetch("/api/last")).json();
+    $("state").textContent = r.state;
+    const s = r.shot;
+    if (s) {
+      $("speed").textContent = s.speed ? kmh(s.speed) + " km/h" : "공 없음";
+      const parts = [];
+      if (s.radar) parts.push("레이더(시선) " + kmh(s.radar.speed) + "km/h");
+      if (s.gate) parts.push("게이트 " + kmh(s.gate.speed) + "km/h, 발사각 " + s.gate.angle.toFixed(1) + "°");
+      if (s.proc_ms != null) parts.push("분석 " + s.proc_ms + "ms");
+      if (s.over) parts.push("ADC 넘침");
+      $("sub").textContent = parts.join(" · ");
+      plot(s);
+    }
+    const h = await (await fetch("/api/history")).json();
+    $("hist").innerHTML = h.map((x, i) => `<tr><td>${i + 1}</td><td>${x.speed ? kmh(x.speed) + " km/h" : "-"}</td>` +
+      `<td>${x.angle === null ? "-" : x.angle.toFixed(1) + "°"}</td></tr>`).join("");
+  } catch (e) { $("state").textContent = "연결 오류"; }
+  setTimeout(loop, 500);
+}
+loop();
+</script>
+</body>
+</html>

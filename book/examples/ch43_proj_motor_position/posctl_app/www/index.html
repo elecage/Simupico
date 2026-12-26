@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>위치 제어기</title>
+<style>
+  :root { --ink:#1f2933; --sub:#52606d; --line:#d9e2ec; --blue:#1f6feb; --red:#c62828; --green:#2e7d32; --amber:#b26a00; }
+  * { box-sizing: border-box; }
+  body { font-family: system-ui, sans-serif; color: var(--ink); background: #f5f7fa; max-width: 560px; margin: 0 auto; padding: 12px; }
+  h1 { font-size: 1.25em; margin: 4px 0 12px; display: flex; align-items: center; gap: 10px; }
+  .badge { font-size: .8em; padding: 3px 10px; border-radius: 99px; color: #fff; background: var(--sub); }
+  .card { background: #fff; border: 1px solid var(--line); border-radius: 10px; padding: 12px; margin-bottom: 10px; }
+  .top { display: flex; gap: 12px; align-items: center; }
+  .nums { display: grid; grid-template-columns: auto 1fr; gap: 4px 10px; font-size: .95em; }
+  .nums b { font-size: 1.3em; font-variant-numeric: tabular-nums; }
+  .nums span { color: var(--sub); align-self: center; }
+  .row { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+  input { font-size: 1em; padding: 7px; width: 90px; border: 1px solid var(--line); border-radius: 6px; }
+  button { font-size: .95em; padding: 7px 12px; border: 1px solid var(--line); border-radius: 6px; background: #fff; cursor: pointer; }
+  button.main { background: var(--blue); border-color: var(--blue); color: #fff; }
+  button.stop { background: var(--red); border-color: var(--red); color: #fff; }
+  canvas { width: 100%; display: block; }
+  .legend { font-size: .8em; color: var(--sub); }
+  .legend i { display: inline-block; width: 14px; height: 3px; vertical-align: middle; margin: 0 4px 0 10px; }
+  details summary { cursor: pointer; font-weight: 600; }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 12px; margin-top: 8px; }
+  .grid label { font-size: .85em; color: var(--sub); display: flex; flex-direction: column; }
+  .grid input { width: 100%; }
+  #msg { min-height: 1.3em; font-size: .9em; color: var(--red); }
+  small { color: var(--sub); }
+</style>
+</head>
+<body>
+<h1>위치 제어기 <span class="badge" id="badge">연결 중</span></h1>
+
+<div class="card top">
+  <canvas id="dial" width="240" height="240" style="width:120px;height:120px"></canvas>
+  <div class="nums">
+    <span>현재</span><b id="pos">--</b>
+    <span>목표</span><b id="tgt">--</b>
+    <span>속도</span><b id="rpm">--</b>
+    <span>출력</span><b id="out">--</b>
+  </div>
+</div>
+
+<div class="card">
+  <div class="row">
+    <input id="deg" type="number" step="1" value="90" aria-label="목표 각도">
+    <button class="main" onclick="move(+document.getElementById('deg').value)">이동</button>
+    <button class="stop" onclick="post('/api/stop')">정지</button>
+  </div>
+  <div class="row">
+    <button onclick="move(-90)">−90°</button><button onclick="move(0)">0°</button>
+    <button onclick="move(90)">90°</button><button onclick="move(180)">180°</button>
+    <button onclick="move(360)">360°</button>
+    <button onclick="post('/api/zero')">원점</button><button onclick="post('/api/clear')">고장 해제</button>
+  </div>
+  <div id="msg"></div>
+</div>
+
+<div class="card">
+  <canvas id="chart" width="1040" height="420"></canvas>
+  <div class="legend"><i style="background:#9aa5b1"></i>기준 위치<i style="background:var(--blue)"></i>엔코더 위치<i style="background:var(--amber)"></i>출력</div>
+</div>
+
+<div class="card">
+  <details>
+    <summary>제어 설정</summary>
+    <div class="grid" id="form"></div>
+    <div class="row"><button class="main" onclick="save()">적용·저장</button></div>
+  </details>
+</div>
+<small id="info"></small>
+
+<script>
+const $ = id => document.getElementById(id);
+const NAMES = {kp: 'Kp (%/카운트)', ki: 'Ki (%/카운트·초)', kd: 'Kd (%/rpm)', kff: 'Kff (%/rpm)',
+               max_rpm: '최고 속도 (rpm)', accel: '가속도 (rpm/초)', tol_deg: '도착 범위 (°)', fe_deg: '추종 오차 한계 (°)'};
+const N = 1000;                                     // 10초 (10ms마다 한 점)
+let seq = 0, hist = [], last = null;
+
+async function api(path, data) {
+  const opt = data === undefined ? {} : {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(data)};
+  const r = await fetch(path, opt);
+  const j = await r.json();
+  if (!r.ok) throw new Error(j.error || r.status);
+  return j;
+}
+async function post(path, data) {
+  try { await api(path, data === undefined ? {} : data); $('msg').textContent = ''; }
+  catch (e) { $('msg').textContent = e.message; }
+}
+function move(deg) { post('/api/move', {deg: deg}); }
+
+async function refresh() {
+  try {
+    const s = await api('/api/state?since=' + seq);
+    seq = s.seq;
+    hist = hist.concat(s.log).slice(-N);
+    last = s;
+    $('pos').textContent = s.pos.toFixed(1) + '°';
+    $('tgt').textContent = s.tgt.toFixed(1) + '°';
+    $('rpm').textContent = s.rpm.toFixed(0) + ' rpm';
+    $('out').textContent = s.out.toFixed(0) + ' %';
+    const b = $('badge');
+    b.textContent = s.fault ? '고장: ' + s.fault : s.state;
+    b.style.background = s.fault ? 'var(--red)' : (s.state === '이동' ? 'var(--blue)' : 'var(--green)');
+    $('info').textContent = '제어 주기 최대 지연 ' + s.late_us + 'µs · 최대 처리 ' + s.busy_us + 'µs';
+    draw();
+  } catch (e) {
+    $('badge').textContent = '연결 끊김';
+    $('badge').style.background = 'var(--sub)';
+  }
+}
+
+function draw() {
+  // 다이얼: 바늘이 현재 위치, 점이 목표
+  const d = $('dial').getContext('2d'), c = 120, R = 100;
+  d.clearRect(0, 0, 240, 240);
+  d.lineWidth = 6; d.strokeStyle = '#d9e2ec'; d.beginPath(); d.arc(c, c, R, 0, 2 * Math.PI); d.stroke();
+  const ang = a => (a % 360) * Math.PI / 180 - Math.PI / 2;
+  d.fillStyle = '#c62828'; d.beginPath();
+  d.arc(c + R * Math.cos(ang(last.tgt)), c + R * Math.sin(ang(last.tgt)), 10, 0, 2 * Math.PI); d.fill();
+  d.strokeStyle = '#1f6feb'; d.lineWidth = 10; d.lineCap = 'round'; d.beginPath(); d.moveTo(c, c);
+  d.lineTo(c + (R - 18) * Math.cos(ang(last.pos)), c + (R - 18) * Math.sin(ang(last.pos))); d.stroke();
+  // 그래프: 위쪽은 각도, 아래쪽 띠는 출력
+  const g = $('chart').getContext('2d'), W = 1040, H = 420, top = 300;
+  g.clearRect(0, 0, W, H);
+  if (hist.length < 2) return;
+  let lo = Infinity, hi = -Infinity;
+  for (const [p, r] of hist) { lo = Math.min(lo, p, r); hi = Math.max(hi, p, r); }
+  if (hi - lo < 10) { const m = (hi + lo) / 2; lo = m - 5; hi = m + 5; }
+  const x = i => i * W / (N - 1), y = v => 40 + (hi - v) * (top - 70) / (hi - lo);
+  g.font = '22px system-ui'; g.fillStyle = '#52606d';
+  g.fillText(hi.toFixed(0) + '°', 6, 28); g.fillText(lo.toFixed(0) + '°', 6, top - 4);
+  const line = (k, color, w, f) => {
+    g.strokeStyle = color; g.lineWidth = w; g.beginPath();
+    hist.forEach((s, i) => { const yy = f(s[k]); i ? g.lineTo(x(i), yy) : g.moveTo(x(i), yy); });
+    g.stroke();
+  };
+  line(1, '#9aa5b1', 6, y);
+  line(0, '#1f6feb', 3, y);
+  g.strokeStyle = '#d9e2ec'; g.lineWidth = 2; g.beginPath(); g.moveTo(0, top + 60); g.lineTo(W, top + 60); g.stroke();
+  line(2, '#b26a00', 3, v => top + 60 - v * 0.55);
+  g.fillText('출력 ±100%', 6, top + 30);
+}
+
+async function loadForm() {
+  const c = await api('/api/settings');
+  $('form').innerHTML = Object.keys(NAMES).map(k =>
+    `<label>${NAMES[k]}<input id="f_${k}" type="number" step="any" value="${c[k]}"></label>`).join('');
+}
+async function save() {
+  const data = {};
+  for (const k in NAMES) data[k] = +$('f_' + k).value;
+  await post('/api/settings', data);
+  loadForm();
+}
+loadForm().catch(() => {});
+refresh();
+setInterval(refresh, 200);
+</script>
+</body>
+</html>

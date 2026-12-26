@@ -9,6 +9,8 @@
 2. `npm run port -- -j4` — `emcc`가 PATH에 있어야 한다. qstr이나 설정을 크게 바꾼 뒤 이상하면 `port/build`를 지우고 다시 한다.
 3. `npm run board` — `crates/`를 고친 뒤마다. wasm-bindgen-cli는 0.2.130이어야 한다.
 4. `npm test`
+5. `npm run test:book` — 교재 프로그램을 모두 돌려 `book/status.json`과 비교한다. 일부만: `node tests/book.mjs ch12`.
+   결과가 좋아졌으면 `node tests/book.mjs --update`로 갱신하고 `docs/plan.md`의 표도 고친다.
 
 `port/upstream`, `port/build`, `crates/board/pkg`, `target`은 커밋하지 않는다.
 
@@ -19,4 +21,5 @@
 - `crates/circuit`은 Simucleo의 회로 엔진이다. 핀 이름만 `GPn`으로 다르다.
 - 실물과 다르게 동작하느니 "지원하지 않음" 오류를 낸다. 확인하지 않은 수치는 문서에 추정이라고 적는다.
 - 문서는 한국어, 코드 주석과 커밋 메시지는 영어로 쓴다.
-- 교재 「라즈베리파이 피코 2W 레이드」의 원고와 저장소는 비공개다. 본문과 예제 코드를 저자 허락 없이 옮기지 않는다.
+- `book/`은 교재 저장소의 예제 코드와 `lib`이다(저자 허락, MIT. 글꼴은 OFL). 직접 고치지 말고 `scripts/import-book.mjs`로 다시 가져온다.
+  교재의 원고와 저장소는 비공개다. 원고, 설명서, 도면은 옮기지 않는다.

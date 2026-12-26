@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>피코 2 W 대시보드</title>
+<style>
+  body { font-family: sans-serif; max-width: 420px; margin: 20px auto; padding: 0 12px; }
+  .card { border: 1px solid #ccc; border-radius: 10px; padding: 12px 16px; margin: 10px 0; }
+  .big { font-size: 2em; font-weight: bold; }
+  button { font-size: 1.1em; padding: 8px 18px; margin-right: 6px; }
+  small { color: #666; }
+</style>
+</head>
+<body>
+<h1>피코 2 W</h1>
+<div class="card">온도 <div class="big" id="temp">--</div></div>
+<div class="card">버튼 <span id="btn">--</span> · 업타임 <span id="up">--</span>초</div>
+<div class="card">LED <b id="led">--</b><br><br>
+  <button onclick="setLed(1)">켜기</button><button onclick="setLed(0)">끄기</button></div>
+<small id="info"></small>
+<script>
+async function refresh() {
+  try {
+    const r = await fetch('/api/status');
+    const s = await r.json();
+    document.getElementById('temp').textContent = s.temp.toFixed(1) + ' °C';
+    document.getElementById('btn').textContent = s.button ? '눌림' : '놓임';
+    document.getElementById('led').textContent = s.led ? '켜짐' : '꺼짐';
+    document.getElementById('up').textContent = s.uptime;
+    document.getElementById('info').textContent = '요청 ' + s.requests + '회 · 여유 메모리 ' + s.mem_kb + 'KB';
+  } catch (e) {
+    document.getElementById('info').textContent = '연결 끊김';
+  }
+}
+async function setLed(on) {
+  await fetch('/api/led', {method: 'POST', headers: {'Content-Type': 'application/json'},
+                           body: JSON.stringify({on: on})});
+  refresh();
+}
+refresh();
+setInterval(refresh, 2000);
+</script>
+</body>
+</html>

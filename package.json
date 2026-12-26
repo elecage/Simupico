@@ -5,6 +5,7 @@
   "scripts": {
     "board": "cargo build --release --target wasm32-unknown-unknown -p simupico-board && wasm-bindgen --target web --out-dir crates/board/pkg target/wasm32-unknown-unknown/release/simupico_board.wasm",
     "port": "make -C port",
-    "test": "node --test --test-timeout=20000 \"tests/*.test.mjs\""
+    "test": "node --test --test-timeout=20000 \"tests/*.test.mjs\"",
+    "test:book": "node tests/book.mjs"
   }
 }

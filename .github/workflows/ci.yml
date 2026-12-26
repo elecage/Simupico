@@ -39,3 +39,4 @@ jobs:
           source ~/emsdk/emsdk_env.sh
           npm run port -- -j4
       - run: npm test
+      - run: npm run test:book

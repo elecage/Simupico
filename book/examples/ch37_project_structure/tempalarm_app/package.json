@@ -1,0 +1,11 @@
+{
+  "urls": [
+    ["tempalarm/__init__.py", "lib/tempalarm/__init__.py"],
+    ["tempalarm/logic.py", "lib/tempalarm/logic.py"],
+    ["tempalarm/hw.py", "lib/tempalarm/hw.py"]
+  ],
+  "deps": [
+    ["github:elecage/pico2w-micropython-book/lib/button.py", "main"]
+  ],
+  "version": "1.0.0"
+}
