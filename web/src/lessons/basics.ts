@@ -215,13 +215,13 @@ export const BASICS: Lesson[] = [
   {
     id: "ch07-1",
     title: t("바빠도 놓치지 않는 카운터"),
-    goal: t("주 프로그램은 1초마다 지금까지 버튼을 누른 횟수를 출력합니다. time.sleep(1)은 그대로 두고, 그 사이에 짧게 누른 것도 빠짐없이 세세요."),
+    goal: t("주 프로그램은 1초마다 지금까지 버튼을 누른 횟수를 출력합니다. time.sleep(1)은 그대로 두고, 지연 중에 짧게 누른 것도 누락 없이 세세요."),
     hints: [
-      t("sleep 중에는 버튼을 읽지 못합니다. button.irq(handler=함수, trigger=Pin.IRQ_FALLING)로 누르는 순간 함수가 불리게 합니다."),
-      t("함수 안에서 바깥의 count를 바꾸려면 global count가 필요합니다."),
+      t("sleep 중에는 버튼을 읽지 못합니다. button.irq(handler=함수, trigger=Pin.IRQ_FALLING)로 하강 엣지에서 함수가 호출되게 합니다."),
+      t("함수 안에서 전역 변수 count를 변경하려면 global count가 필요합니다."),
     ],
     circuit: "button",
-    code: `${LED_BUTTON}count = 0\n\n# ${t("인터럽트로 count를 늘려 보세요")}\n\nwhile True:\n    print(${t("\"누른 횟수:\"")}, count)\n    time.sleep(1)\n`,
+    code: `${LED_BUTTON}count = 0\n\n# ${t("인터럽트로 count를 증가시키세요")}\n\nwhile True:\n    print(${t("\"누른 횟수:\"")}, count)\n    time.sleep(1)\n`,
     seconds: 7,
     script: [press(1200, 60), press(1500, 60), press(1800, 60), press(3300, 60), press(4600, 60), press(4900, 60)],
     checks: [
@@ -233,16 +233,16 @@ export const BASICS: Lesson[] = [
           return n === 6 ? null : t("6번 눌렀는데 마지막에 출력한 숫자는 {n}입니다.", { n: n ?? "-" });
         },
       },
-      { label: t("누르지 않은 동안에는 늘지 않는다"), test: (r) => (r.numbers(0, 1150).every((n) => n === 0) ? null : t("누르기 전에 벌써 0이 아닙니다.")) },
+      { label: t("누르지 않은 동안에는 증가하지 않는다"), test: (r) => (r.numbers(0, 1150).every((n) => n === 0) ? null : t("누르기 전에 벌써 0이 아닙니다.")) },
     ],
   },
   {
     id: "ch07-2",
-    title: t("반응 속도 재기"),
+    title: t("반응 속도 측정"),
     goal: t("프로그램이 시작되고 1~3초 사이에 LED를 켜세요. LED가 켜진 뒤 버튼을 누를 때까지 걸린 시간을 ms 단위로 한 줄에 출력합니다. 시험할 때는 켜지고 230 ms 뒤에 누릅니다."),
     hints: [
-      t("LED를 켜면서 시각을 적어 두고, 버튼 인터럽트에서 다시 시각을 읽습니다. time.ticks_diff(나중, 처음)이 걸린 시간입니다."),
-      t("인터럽트 함수에서는 시각만 적고 출력은 주 프로그램에서 합니다."),
+      t("LED를 켜면서 시각을 저장하고, 버튼 인터럽트에서 다시 시각을 읽습니다. time.ticks_diff(나중, 먼저)가 경과 시간입니다."),
+      t("인터럽트 함수에서는 시각만 저장하고 출력은 주 프로그램에서 합니다."),
     ],
     circuit: "button",
     code: `${LED_BUTTON}${here}`,
@@ -259,7 +259,7 @@ export const BASICS: Lesson[] = [
         },
       },
       {
-        label: t("걸린 시간을 20 ms 안쪽으로 맞힌다"),
+        label: t("경과 시간의 오차가 20 ms 이내이다"),
         test: (r) => {
           const n = r.numbers(r.raw.pressed[0] ?? Infinity)[0];
           if (n === undefined) return t("버튼을 누른 뒤에 출력한 숫자가 없습니다.");

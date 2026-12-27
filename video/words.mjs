@@ -20,7 +20,8 @@ const WORDS = [
   [/Pico 2 W|피코 2 W/g, "피코 투 더블유"], [/Simupico/g, "시뮤피코"], [/MicroPython/g, "마이크로파이썬"],
   [/\btime\.sleep\(\)|\bsleep\(\)|\bsleep\b/g, "슬립"], [/\btoggle\(\)/g, "토글"], [/\bticks_ms\(\)/g, "틱스 엠에스"], [/\bticks_diff\(\)/g, "틱스 디프"], [/\bticks_add\(\)/g, "틱스 애드"],
   [/\bsleep_ms\(\)/g, "슬립 엠에스"], [/\bvalue\(\)/g, "밸류"], [/Pin\.PULL_UP|\bPULL_UP\b/g, "풀업"], [/\bnot\b/g, "낫"], [/\bwas\b/g, "워즈"], [/\bnow\b/g, "나우"], [/\bstart\b/g, "스타트"], [/\bwas_on\b/g, "워즈 온"], [/\bif\b/g, "이프"], [/\belse\b/g, "엘스"],
-  [/\btime\b/g, "타임"], [/\bwhile\b/g, "와일"], [/\bTrue\b/g, "트루"], [/\bfor\b/g, "포"], [/NameError/g, "네임 에러"], [/IndexError/g, "인덱스 에러"],
+  [/\birq\(\)/g, "아이알큐"], [/Pin\.IRQ_FALLING|\bIRQ_FALLING\b/g, "아이알큐 폴링"], [/\bhandler\b/g, "핸들러"], [/\btrigger\b/g, "트리거"], [/\bglobal\b/g, "글로벌"], [/\bcount\b/g, "카운트"], [/\bpressed_at\b/g, "프레스드 앳"], [/\bpressed(?:\(\))?/g, "프레스드"], [/\bNone\b/g, "논"], [/\brandint\(\)/g, "랜드인트"], [/\brandom\b/g, "랜덤"],
+  [/\btime\b/g, "타임"], [/\bwhile\b/g, "와일"], [/\bTrue\b/g, "트루"], [/\bfor\b/g, "포"], [/NameError/g, "네임 에러"], [/Traceback/g, "트레이스백"], [/IndexError/g, "인덱스 에러"],
   [/SyntaxError/g, "신택스 에러"], [/main\.py/g, "메인 파이"], [/\bREPL\b/g, "레플"], [/\bHIGH\b/g, "하이"], [/\bLOW\b/g, "로우"], [/\bGPIO\b/g, "지피아이오"], [/\bFalse\b/g, "폴스"],
   [/\b(\d{1,4})\s?Ω/g, unit("옴")], [/\b(\d{1,4})\s?V\b/g, unit("볼트")], [/\b(\d{1,4})\s?mA\b/g, unit("밀리암페어")], [/Ctrl\+C/g, "컨트롤 씨"], [/Ctrl\+Z/g, "컨트롤 제트"],
   // Tensed though the spelling does not show it: the voice would read them as written.

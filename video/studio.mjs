@@ -357,10 +357,12 @@ export class Studio {
         await this.page.keyboard.press("Escape");
         await this.page.keyboard.press("Enter");
         const want = line.match(/^ */)[0].length;
-        let have = await this.page.evaluate(() => document.querySelector(".cm-activeLine").textContent.length);
+        // Only the spaces: a closing bracket or the rest of the line may have come along.
+        const spaces = () => this.page.evaluate(() => document.querySelector(".cm-activeLine").textContent.match(/^ */)[0].length);
+        let have = await spaces();
         while (have > want) {
           await this.page.keyboard.press("Backspace");
-          have = await this.page.evaluate(() => document.querySelector(".cm-activeLine").textContent.length);
+          have = await spaces();
         }
         if (line.trim()) await this.page.keyboard.insertText(" ".repeat(want - have));
       }
@@ -374,6 +376,8 @@ export class Studio {
   /** The place of a text in the editor, on the page. */
   async textAt(text) {
     const r = await this.page.evaluate((t) => {
+      // A long line that was typed last leaves the start of the others out of sight.
+      document.querySelector(".cm-scroller").scrollLeft = 0;
       for (const line of document.querySelectorAll(".cm-line")) {
         const i = line.textContent.indexOf(t);
         if (i < 0) continue;
